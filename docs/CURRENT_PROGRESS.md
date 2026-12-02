@@ -3,63 +3,63 @@
 **Atualizado em:** 2026-12-02
 
 ## Fase atual
-Dia 2 — Tarefa 02: Configuração de frontend e backend (concluída).
+Dia 3 — Tarefa 03: Integração inicial com CoinGecko (concluída, testada com respostas simuladas; falta teste com a API real).
 
 ## Funcionalidades implementadas
-- Backend Express com `GET /api/health` e CORS restrito a `FRONTEND_URL`.
-- Frontend com layout dark mode (verde neon), sidebar no desktop e barra inferior no mobile.
-- Rotas: `/` (Mercado), `/wallet`, `/risk`, `/agent`, `/alerts` e página 404, todas com placeholder "Em desenvolvimento".
-- Indicador de status da API no cabeçalho (online/offline/verificando), consultando `/api/health` a cada 30 s.
+- Frontend: layout dark mode, rotas dos 5 módulos (placeholders) e indicador de status da API.
+- Backend: `GET /api/health`.
+- Backend: `GET /api/market/prices?ids=bitcoin,solana` com preço, market cap, ranking, volume 24h, variação 24h e 7d, máxima/mínima 24h (USD). Sem `ids`, usa 8 ativos padrão.
+- Validação de entrada (1–25 IDs), cache de 60 s, timeout de 8 s, campos ausentes viram `null`, IDs inexistentes retornam em `notFound`.
+- Erros: 429 da CoinGecko → 429; timeout → 504; demais falhas → 502; tratamento centralizado em `app.js`.
 
-Nenhum dos cinco módulos foi implementado.
+Módulos 02 a 05 não implementados. Nenhuma IA integrada.
 
 ## Funcionalidades pendentes
-Módulos 01 a 05 (ver `DEVELOPMENT_PLAN.md`).
+Ver `DEVELOPMENT_PLAN.md` (seção "Ajuste de plano").
 
-## Arquivos criados (Tarefa 02)
+## Arquivos criados (Tarefa 03)
 ```
-frontend/src/config/navigation.js
-frontend/src/services/api.js
-frontend/src/hooks/useApiHealth.js
-frontend/src/components/{Layout,Sidebar,ApiStatus,ModulePlaceholder}.jsx
-frontend/src/pages/{Dashboard,Wallet,Risk,Agent,Alerts,NotFound}.jsx
+backend/src/config/assets.js
+backend/src/services/coingecko.js
+backend/src/routes/market.js
+backend/test/market.test.js
 ```
 
-## Arquivos modificados (Tarefa 02)
+## Arquivos modificados (Tarefa 03)
 ```
-frontend/src/App.jsx  frontend/src/index.css
-frontend/package.json  frontend/package-lock.json   (+ react-router-dom)
-docs/ARCHITECTURE.md  docs/CURRENT_PROGRESS.md
+backend/src/app.js  backend/package.json (script test)
+.env.example  backend/.env.example (COINGECKO_BASE_URL)
+docs/ARCHITECTURE.md  docs/DEVELOPMENT_PLAN.md  docs/CURRENT_PROGRESS.md
 ```
 
 ## Tecnologias utilizadas
 - Frontend: React 19, Vite, Tailwind CSS v4, Lucide React, React Router.
-- Backend: Node.js 20.19+, Express, cors, dotenv.
+- Backend: Node.js 20.19+, Express, cors, dotenv; testes com `node --test`.
 
 ## Integrações concluídas
-Frontend ↔ backend (`/api/health`). Nenhuma integração externa (CoinGecko, Solana, IA) ainda.
+Frontend ↔ backend (`/api/health`). CoinGecko: implementada e testada apenas com respostas simuladas.
 
 ## Testes realizados
-- `npm run build` do frontend: OK.
-- Backend: `/api/health` retorna `{"status":"ok"}`; CORS devolve `Access-Control-Allow-Origin` apenas para `FRONTEND_URL`: OK.
-- NÃO testado: renderização visual no navegador (`npm run dev`), responsividade e o indicador de status em uso real.
+- `npm test` no backend: 7 testes passando (normalização, cache, campos nulos, 429, falha de rede, validação, ativos padrão). A CoinGecko foi simulada, pois o ambiente de desenvolvimento não acessa a API real.
+- NÃO testado: chamada real à CoinGecko (verificar localmente com `curl http://localhost:3001/api/market/prices?ids=solana`).
 
 ## Problemas conhecidos
-- Provedor de IA ainda não definido (decisão D7).
-- Deploy na Vercel exigirá regra de fallback de SPA (`vercel.json`) para rotas diretas; tratar na etapa de deploy.
+- Formato real da resposta da CoinGecko e uso da chave Demo precisam ser confirmados localmente.
+- Provedor de IA em aberto (D7); agente em espera por decisão do usuário.
+- Deploy na Vercel exigirá `vercel.json` com fallback de SPA.
 
 ## Variáveis de ambiente necessárias
-Backend: `PORT`, `FRONTEND_URL`, `COINGECKO_API_KEY`, `SOLANA_RPC_URL`, `AI_API_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_KEY` (as três últimas só quando usadas).
+Backend: `PORT`, `FRONTEND_URL`, `COINGECKO_API_KEY` (opcional), `COINGECKO_BASE_URL` (opcional), `SOLANA_RPC_URL`, `AI_API_KEY` (futuro), `SUPABASE_*` (só se usado).
 Frontend: `VITE_API_URL`.
 
 ## Última tarefa concluída
-Tarefa 02 — Layout base, rotas e conexão frontend ↔ backend.
+Tarefa 03 — Integração inicial com CoinGecko.
 
 ## Próxima tarefa exata
-Tarefa 03 — Integração inicial com CoinGecko: serviço no backend (`services/coingecko.js`) e rota para preços/variação/volume/market cap de um conjunto fixo de ativos, com tratamento de erros. Sem IA e sem UI elaborada.
+Tarefa 04 — Consulta de carteiras Solana (backend): serviço e rota que, dado um endereço público, retornam saldo de SOL e tokens SPL via RPC, com validação do endereço e tratamento de erros. Somente leitura; sem Phantom no frontend ainda.
 
 ## Instruções para continuar
 1. Ler este arquivo; consultar `ARCHITECTURE.md` só se necessário.
-2. Verificar o estado real dos arquivos.
+2. Rodar `cd backend && npm test` para validar o estado atual.
 3. Executar apenas a próxima tarefa; atualizar este documento ao final.
 4. Sugerir commit; o usuário executa.

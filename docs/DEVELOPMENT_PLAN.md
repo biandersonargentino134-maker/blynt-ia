@@ -35,3 +35,12 @@ App funcional, UI profissional, CoinGecko e Solana reais, agente de IA, análise
 
 ## Protocolo
 Uma tarefa por vez. Ao final: testar, atualizar `CURRENT_PROGRESS.md`, sugerir commit. O usuário faz os commits.
+
+## Ajuste de plano (2026-12-02)
+Provedor de IA mantido em aberto. O agente (módulo 04) fica em espera até instrução específica. Ordem das próximas tarefas, uma por vez:
+
+1. Tarefa 03 — CoinGecko: preços e indicadores (concluída).
+2. Tarefa 04 — Solana: leitura de saldos SOL e tokens SPL de um endereço (backend).
+3. Tarefa 05 — Análise de portfólio: valor, distribuição e concentração.
+4. Tarefa 06 — Detecção de riscos baseada em regras.
+5. Depois: interface dos módulos, alertas e, só com instrução, o agente de IA.
