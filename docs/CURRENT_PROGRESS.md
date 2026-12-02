@@ -3,7 +3,7 @@
 **Atualizado em:** 2026-12-02
 
 ## Fase atual
-Dia 3 — Tarefa 03: Integração inicial com CoinGecko (concluída, testada com respostas simuladas; falta teste com a API real).
+Dia 3 — Tarefa 03: Integração inicial com CoinGecko. Concluída: testes automatizados (simulados) e teste real com a API da CoinGecko executados com sucesso em 2026-12-02.
 
 ## Funcionalidades implementadas
 - Frontend: layout dark mode, rotas dos 5 módulos (placeholders) e indicador de status da API.
@@ -37,14 +37,36 @@ docs/ARCHITECTURE.md  docs/DEVELOPMENT_PLAN.md  docs/CURRENT_PROGRESS.md
 - Backend: Node.js 20.19+, Express, cors, dotenv; testes com `node --test`.
 
 ## Integrações concluídas
-Frontend ↔ backend (`/api/health`). CoinGecko: implementada e testada apenas com respostas simuladas.
+Frontend ↔ backend (`/api/health`). CoinGecko: implementada e validada com a API real (2026-12-02).
 
 ## Testes realizados
 - `npm test` no backend: 7 testes passando (normalização, cache, campos nulos, 429, falha de rede, validação, ativos padrão). A CoinGecko foi simulada, pois o ambiente de desenvolvimento não acessa a API real.
 - NÃO testado: chamada real à CoinGecko (verificar localmente com `curl http://localhost:3001/api/market/prices?ids=solana`).
 
+## Teste real da CoinGecko — EXECUTADO COM SUCESSO (2026-12-02)
+Ambiente: Windows PowerShell, Node.js v26.14.0, backend em `localhost:3001`, sem chave de API (limite público). Nenhuma alteração de código foi necessária.
+
+Resultados:
+- Ping direto `https://api.coingecko.com/api/v3/ping`: 200, `gecko_says` presente.
+- `GET /api/health`: 200 `{"status":"ok"}`.
+- `GET /api/market/prices?ids=bitcoin,solana`: 200, `source: "coingecko"`, `cached: false`, dados de BTC e SOL com preço, market cap, ranking, volume, variação 24h/7d, máxima/mínima e `lastUpdated` (20:50:56 UTC, segundos antes do `fetchedAt` 20:51:05 UTC).
+- Mesma chamada logo em seguida: `cached: true` (cache de 60 s funcionando).
+- `?ids=solana,naoexiste`: 200 com `notFound: ["naoexiste"]` e SOL retornado.
+
+Critérios:
+- [x] HTTP 200 com `source: "coingecko"`, `priceUsd` preenchido e `cached: false`.
+- [ ] Comparação manual do preço de SOL com o site da CoinGecko: não registrada (verificação opcional; os timestamps `lastUpdated` vindos da CoinGecko já indicam dado real e recente).
+- [x] Segunda chamada em até 60 s retorna `cached: true`.
+- [x] `notFound` retorna o ID inexistente.
+
+Não testado ao vivo: respostas 429, 504 e 502 (cobertas apenas por testes simulados) e uso de chave Demo.
+
+Limitações conhecidas da implementação (sem alteração nesta etapa):
+- Somente chave Demo é suportada. Chave Pro exige URL `pro-api.coingecko.com` e cabeçalho `x-cg-pro-api-key`, que não estão implementados.
+- Chave inválida (401/403) aparece como HTTP 502 `UPSTREAM_STATUS`, com o status da CoinGecko na mensagem.
+
 ## Problemas conhecidos
-- Formato real da resposta da CoinGecko e uso da chave Demo precisam ser confirmados localmente.
+- Uso de chave Demo e erros reais (429/504/502) ainda não exercitados contra a API real.
 - Provedor de IA em aberto (D7); agente em espera por decisão do usuário.
 - Deploy na Vercel exigirá `vercel.json` com fallback de SPA.
 
@@ -54,6 +76,9 @@ Frontend: `VITE_API_URL`.
 
 ## Última tarefa concluída
 Tarefa 03 — Integração inicial com CoinGecko.
+
+## Ambiente do usuário
+Windows + PowerShell; Node.js v26.14.0; projeto em `Desktop\Blynt AI\blynt-ia-bootstrap` (caminho com espaço: usar aspas no `cd`). Scripts do PowerShell liberados com `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
 
 ## Próxima tarefa exata
 Tarefa 04 — Consulta de carteiras Solana (backend): serviço e rota que, dado um endereço público, retornam saldo de SOL e tokens SPL via RPC, com validação do endereço e tratamento de erros. Somente leitura; sem Phantom no frontend ainda.
