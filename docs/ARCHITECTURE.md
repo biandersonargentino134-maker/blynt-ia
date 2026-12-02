@@ -1,0 +1,55 @@
+# Blynt IA — Arquitetura
+
+## Estrutura geral
+```
+Usuário ─► Frontend (React/Vite) ─► Backend (Express) ─┬─► CoinGecko API
+                │                                      ├─► Solana RPC
+                └─► Phantom (assinatura/endereço)      ├─► Provedor de IA (LLM)
+                                                       └─► Supabase (opcional)
+```
+
+## Responsabilidade das camadas
+- **Frontend**: interface, visualização, chat com o agente, conexão com Phantom (somente endereço público).
+- **Backend**: integrações externas, proteção de credenciais, validação de entrada, processamento de dados, orquestração da IA.
+- **CoinGecko**: fonte de dados de mercado (acessada só pelo backend).
+- **Solana**: leitura de saldos e tokens SPL via RPC.
+- **IA**: interpreta dados estruturados e chama ferramentas; nunca é fonte de dados.
+- **Supabase**: persistência opcional (preferências, histórico de alertas).
+
+## Comunicação frontend/backend
+REST sobre JSON, prefixo `/api`. O frontend usa `VITE_API_URL`. CORS restrito a `FRONTEND_URL`. Erros padronizados: `{ "error": "mensagem" }`.
+
+## Integrações (planejadas)
+- **CoinGecko**: serviço no backend (`src/services/coingecko.js`), com tratamento de erros e limites de taxa.
+- **Solana**: serviço no backend para saldos/tokens; frontend só conecta a Phantom e lê a chave pública. Sem transferências nem assinatura automática.
+- **IA**: arquitetura de agente com ferramentas (market, wallet, risk). Provedor ainda não definido (ver decisões).
+
+## Fluxo dos dados
+1. Usuário pergunta ou abre o dashboard.
+2. Frontend chama o backend.
+3. Backend consulta CoinGecko/Solana e valida os dados.
+4. Para o agente: o modelo escolhe ferramentas, o backend as executa e devolve resultados estruturados.
+5. O modelo redige a análise apenas com os dados retornados; se faltar dado, informa a limitação.
+
+## Estrutura de diretórios
+```
+backend/src/
+  server.js        # bootstrap do Express
+  app.js           # middlewares e rotas
+  routes/health.js # GET /api/health
+frontend/src/
+  main.jsx · App.jsx · index.css
+```
+Serviços, ferramentas do agente e componentes serão criados nas tarefas dos módulos.
+
+## Decisões arquiteturais iniciais
+| # | Decisão | Motivo |
+|---|---------|--------|
+| D1 | JavaScript apenas, sem TypeScript | Requisito do projeto, menor complexidade |
+| D2 | Monorepo simples (`frontend/` + `backend/`), sem workspaces | Simplicidade para o prazo |
+| D3 | Chaves só no backend, `.env` fora do Git | Segurança |
+| D4 | Tailwind CSS v4 via plugin do Vite | Sem arquivo de config extra |
+| D5 | Backend Express com ESM (`"type": "module"`) | Padrão moderno, consistência com o frontend |
+| D6 | Carteira em modo leitura | Segurança e escopo |
+| D7 | Provedor de IA **em aberto** | Avaliar custo e suporte a tool use antes de decidir |
+| D8 | Supabase só quando necessário | Evitar complexidade prematura |
