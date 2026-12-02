@@ -1,10 +1,25 @@
+import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import Layout from './components/Layout.jsx';
+import Dashboard from './pages/Dashboard.jsx';
+import Wallet from './pages/Wallet.jsx';
+import Risk from './pages/Risk.jsx';
+import Agent from './pages/Agent.jsx';
+import Alerts from './pages/Alerts.jsx';
+import NotFound from './pages/NotFound.jsx';
+
 export default function App() {
   return (
-    <main className="min-h-screen flex flex-col items-center justify-center gap-2">
-      <h1 className="text-4xl font-semibold tracking-tight">
-        Blynt <span className="text-green-400">IA</span>
-      </h1>
-      <p className="text-sm text-neutral-400">Inteligência de mercado cripto com IA, CoinGecko e Solana.</p>
-    </main>
+    <BrowserRouter>
+      <Routes>
+        <Route element={<Layout />}>
+          <Route path="/" element={<Dashboard />} />
+          <Route path="/wallet" element={<Wallet />} />
+          <Route path="/risk" element={<Risk />} />
+          <Route path="/agent" element={<Agent />} />
+          <Route path="/alerts" element={<Alerts />} />
+          <Route path="*" element={<NotFound />} />
+        </Route>
+      </Routes>
+    </BrowserRouter>
   );
 }

@@ -38,7 +38,12 @@ backend/src/
   app.js           # middlewares e rotas
   routes/health.js # GET /api/health
 frontend/src/
-  main.jsx · App.jsx · index.css
+  main.jsx · App.jsx (rotas) · index.css (tema Tailwind)
+  config/navigation.js   # itens de navegação dos 5 módulos
+  services/api.js        # cliente HTTP do backend (VITE_API_URL)
+  hooks/useApiHealth.js  # verifica GET /api/health a cada 30 s
+  components/            # Layout, Sidebar/MobileNav, ApiStatus, ModulePlaceholder
+  pages/                 # Dashboard, Wallet, Risk, Agent, Alerts, NotFound
 ```
 Serviços, ferramentas do agente e componentes serão criados nas tarefas dos módulos.
 
@@ -53,3 +58,5 @@ Serviços, ferramentas do agente e componentes serão criados nas tarefas dos m�
 | D6 | Carteira em modo leitura | Segurança e escopo |
 | D7 | Provedor de IA **em aberto** | Avaliar custo e suporte a tool use antes de decidir |
 | D8 | Supabase só quando necessário | Evitar complexidade prematura |
+| D9 | `react-router-dom` para rotas do frontend | Um módulo por rota; biblioteca padrão e oficial do ecossistema React |
+| D10 | Tema via tokens `@theme` do Tailwind v4 (`bg`, `surface`, `line`, `neon`, `muted`) | Consistência visual sem config extra |
