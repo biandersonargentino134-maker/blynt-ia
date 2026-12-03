@@ -3,9 +3,9 @@
 **Atualizado em:** 2026-12-03
 
 ## Fase atual
-Dia 5 — Tarefa 05: Análise de portfólio (backend) **concluída** em 2026-12-03, validada com APIs reais (RPC da Solana + CoinGecko com chave Demo).
+Dia 6 — Tarefa 06: Detecção de riscos baseada em regras (backend) **concluída** em 2026-12-03, validada com dados reais (RPC da Solana + CoinGecko com chave Demo). Ressalvas na seção "Teste real dos riscos".
 
-Tarefas concluídas: 01 (bootstrap), 02 (layout/rotas), 03 (CoinGecko), 04 (carteiras Solana), 05 (portfólio).
+Tarefas concluídas: 01 (bootstrap), 02 (layout/rotas), 03 (CoinGecko), 04 (carteiras Solana), 05 (portfólio), 06 (riscos por regras).
 
 ## Funcionalidades implementadas
 - Frontend: layout dark mode, rotas dos 5 módulos (placeholders) e indicador de status da API. Ainda não consome os endpoints de mercado/carteira.
@@ -13,7 +13,9 @@ Tarefas concluídas: 01 (bootstrap), 02 (layout/rotas), 03 (CoinGecko), 04 (cart
   - `GET /api/health`.
   - `GET /api/market/prices?ids=...` (CoinGecko `/coins/markets`; cache 60 s).
   - `GET /api/wallet/:address/balances` (SOL e tokens SPL via RPC; cache 15 s).
-  - `GET /api/wallet/:address/portfolio` (NOVO): valor total em USD, posições ordenadas por valor com `sharePct`, concentração (`top1Pct`, `top3Pct`, `hhi`, `assetsCount`), variação 24h estimada, contagens (tokens na carteira, precificados, sem preço, ignorados por limite, NFT-like ignorados) e `warnings`.
+  - `GET /api/wallet/:address/risks` (Tarefa 06): alertas de risco da carteira, calculados por regras sobre o portfólio real.
+  - `GET /api/market/risks?ids=...` (Tarefa 06): alertas de risco de ativos individuais (CoinGecko `/coins/markets`).
+  - `GET /api/wallet/:address/portfolio`: valor total em USD, posições ordenadas por valor com `sharePct`, concentração (`top1Pct`, `top3Pct`, `hhi`, `assetsCount`), variação 24h estimada, contagens (tokens na carteira, precificados, sem preço, ignorados por limite, NFT-like ignorados) e `warnings`.
 - Regras do portfólio:
   - SOL precificado por `/coins/markets` (obrigatório: se falhar, retorna o erro da CoinGecko, sem inventar valor).
   - Tokens SPL precificados por `/simple/token_price/solana` em lotes de 100, até 300 tokens por análise (conhecidos como USDC/USDT/wSOL/JUP/BONK primeiro). Falha parcial vira aviso e os tokens ficam "sem preço".
@@ -23,10 +25,33 @@ Tarefas concluídas: 01 (bootstrap), 02 (layout/rotas), 03 (CoinGecko), 04 (cart
   - `change24hPct` considera só posições com dado de variação.
 - Arquivos de deploy (separados, ver `docs/DEPLOY.md`): `backend/api/index.js`, `backend/vercel.json`, `frontend/vercel.json`. Não testados na Vercel.
 
-Módulos 03 a 05 (riscos, agente, alertas) não implementados. Nenhuma IA integrada.
+- Regras de risco (Tarefa 06), em `config/riskRules.js` (limiares iniciais ajustáveis, são heurísticas e não padrões de mercado):
+  - Carteira: concentração no maior ativo (SOL e wSOL agrupados; média ≥ 50%, alta ≥ 70%), diversificação por HHI (média ≥ 2500, alta ≥ 5000), queda de ativo em 24h (média ≤ -10%, alta ≤ -20%, só ativos com ≥ 1% da carteira), queda do portfólio em 24h (média ≤ -5%, alta ≤ -10%), volume 24h baixo (média < US$ 50 mil, alta < US$ 10 mil, só ativos com ≥ 1% da carteira; volume desconhecido não gera alerta), e avisos informativos de tokens sem preço e análise incompleta.
+  - Mercado: queda 24h (≤ -10% / ≤ -20%) e 7d (≤ -20% / ≤ -35%), volatilidade 24h = (máxima − mínima) / mínima (≥ 15% / ≥ 30%), giro de volume = volume 24h / market cap (≥ 0,5 / ≥ 1; indica atividade fora do normal, não diz se é boa ou má).
+  - Cada alerta traz `id`, `rule`, `severity` (high/medium/low/info), `title`, `description` em português, `subject`, `indicator`, `value`, `unit`, `threshold`, `period`, `criterion` e `exposurePct` (quando aplicável). A resposta traz `summary` (contagens e `level`), `coverage`, `rules` usadas, `disclaimer` e `warnings`.
+  - Dados ausentes (volume, variação, máxima/mínima) não geram alerta e entram na cobertura. Não há previsão de preço nem recomendação financeira.
+  - Preço de tokens agora também retorna volume 24h e market cap (`include_24hr_vol` e `include_market_cap`), e as posições do portfólio ganharam `volume24hUsd` e `marketCapUsd`.
+
+Módulos 04 e 05 (agente e alertas) não implementados. Nenhuma IA integrada.
 
 ## Funcionalidades pendentes
 Ver `DEVELOPMENT_PLAN.md` ("Ajuste de plano").
+
+## Arquivos criados (Tarefa 06)
+```
+backend/src/config/riskRules.js
+backend/src/services/risk.js
+backend/test/risk.test.js
+```
+
+## Arquivos modificados (Tarefa 06)
+```
+backend/src/services/coingecko.js  (volume e market cap dos tokens)
+backend/src/services/portfolio.js  (repassa volume24hUsd e marketCapUsd)
+backend/src/routes/wallet.js       (rota /risks)
+backend/src/routes/market.js       (rota /risks e função resolveIds)
+docs/ARCHITECTURE.md  docs/DEVELOPMENT_PLAN.md  docs/CURRENT_PROGRESS.md
+```
 
 ## Arquivos criados (Tarefa 05)
 ```
@@ -58,7 +83,7 @@ backend/api/index.js  backend/vercel.json  frontend/vercel.json  docs/DEPLOY.md
 - CoinGecko `/simple/token_price/solana`: validada com chave Demo, direto e pela rota `/portfolio` (2026-12-03). Sem chave: 1 endereço funciona, 5 ou mais retornam 400 e há limite de ~5 chamadas/min (429). **Chave Demo é necessária para o portfólio.**
 
 ## Testes realizados
-- `npm test` no backend: 26/26 passando (market, wallet, portfolio), com RPC e CoinGecko simulados.
+- `npm test` no backend: 40/40 passando (market, wallet, portfolio, risk), com RPC e CoinGecko simulados.
 - Teste real da CoinGecko (2026-12-02): 200, dados reais, cache, `notFound`. OK.
 - Teste real da Solana (2026-12-03): endereço System Program retornou 4868 tokens, `sol` preenchido (0.000000001), `cached: False` na 1ª chamada e `cached: True` na 2ª com mesmo `fetchedAt`; endereço inválido retornou 400; carteira do usuário (`HQGXhgY1Vm6nwgZsSHWBM73YJKo3etZpZzbU7hoiV82c`) retornou 0 SOL e sem tokens. Não conferido: saldo de SOL contra carteira com saldo > 0 (a carteira do usuário está zerada).
 
@@ -90,6 +115,29 @@ Diagnóstico (2026-12-03), consultas diretas à CoinGecko com os tokens reais da
 Próximo passo do teste: colocar a chave em `backend/.env` (`COINGECKO_API_KEY=...`, arquivo fora do Git), reiniciar o backend e repetir o teste da rota `/portfolio` nas duas carteiras. Esperado na carteira de 76 tokens: `tokensPriced` próximo de 67 (varia com preço/valor), `warnings` vazio e `valueUsd` maior que o do SOL sozinho se os tokens tiverem valor.
 Resultado final: _a preencher._
 
+## Teste real dos riscos — CONCLUÍDO COM RESSALVAS (2026-12-03)
+Carteira `Bq1pvmrs49ks4DTy7ts5HDGoALaGhC81upSyZ9YttMLu`, `/risks`:
+- `summary`: level high (2 high, 0 medium, 0 low, 1 info).
+- `CONCENTRATION` high: SOL agrupado (SOL + wSOL) = 79% do valor precificado.
+- `LOW_DIVERSIFICATION` high: HHI 6388 com 67 ativos (agrupados; sem agrupar o HHI era 5724).
+- `UNPRICED_TOKENS` info: 10 tokens sem preço.
+- `coverage`: 67 ativos avaliados (68 posições, com SOL e wSOL agrupados) e 0 ativos relevantes sem dado de liquidez, ou seja, volume 24h chegou para todos os ativos com ≥ 1% da carteira.
+- `warnings` vazio. Cada alerta trouxe indicador, valor, unidade e período; descrições em português corretas.
+
+Mercado `/market/risks?ids=bitcoin,ethereum,solana,dogecoin`: level medium, 1 alerta `HIGH_VOLATILITY_24H` com amplitude de 16,96% (o ativo não aparecia na saída colada: faltou imprimir `subject`/`description`).
+
+Critérios:
+- [x] Rota `/wallet/:address/risks` responde 200 com alertas coerentes (concentração agrupada de SOL e wSOL, HHI, tokens sem preço).
+- [x] Volume 24h dos tokens chegando para a regra de liquidez (cobertura 0 sem dado).
+- [x] Rota `/market/risks` responde 200 com alerta coerente.
+- [x] Cada alerta com indicador, valor, período e critério.
+- [ ] Alertas de queda (`POSITION_DROP_24H`, `PORTFOLIO_DROP_24H`, `PRICE_DROP_*`), liquidez baixa (`LOW_LIQUIDITY`) e giro (`HIGH_TURNOVER`) não foram disparados com dados reais (o mercado não estava nessa condição); cobertos só por testes simulados.
+- [ ] Carteira vazia via API real não repetida (coberta por teste automatizado).
+
+Calibração dos limiares (decisão pendente do usuário):
+- Concentração e HHI disparam juntos pela mesma causa, o que infla a contagem de alertas altos (2 altos para um problema). Opções: manter; limitar HHI a severidade média quando a concentração já alertou; ou suprimir o HHI nesse caso.
+- Demais limiares mantidos como estão.
+
 ## Problemas conhecidos
 - Provedor de IA em aberto (D7); agente em espera por decisão do usuário.
 - Respostas de `/balances` podem ter centenas de KB em endereços muito povoados (a `/portfolio` não devolve a lista de tokens sem preço, só contagens).
@@ -104,10 +152,10 @@ Frontend: `VITE_API_URL`.
 Windows + PowerShell; Node.js v26.14.0; projeto em `Desktop\Blynt AI\blynt-ia-bootstrap` (caminho com espaço: usar aspas no `cd`). Scripts do PowerShell liberados com `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
 
 ## Última tarefa concluída
-Tarefa 05 — Análise de portfólio.
+Tarefa 06 — Detecção de riscos baseada em regras.
 
 ## Próxima tarefa exata
-Tarefa 06 — Detecção de riscos baseada em regras (quedas, volatilidade, concentração, volume), usando `buildPortfolio` e os dados de mercado, sem IA e com indicador, valor, período e critério em cada alerta.
+A definir com o usuário. Opções: (a) interface do frontend para mercado, carteira (Phantom somente leitura) e riscos, consumindo as rotas já prontas; (b) alertas inteligentes (módulo 05); (c) agente de IA, somente mediante instrução específica e depois de escolher o provedor. Recomendação: (a), pois todo o backend de dados está validado e o produto ainda não tem interface funcional.
 
 ## Instruções para continuar
 1. Ler este arquivo; consultar `ARCHITECTURE.md` só se necessário.

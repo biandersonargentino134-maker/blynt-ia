@@ -137,6 +137,8 @@ export async function getSolanaTokenPrices(mints, batchSize = 100) {
           contract_addresses: batch.join(','),
           vs_currencies: 'usd',
           include_24hr_change: 'true',
+          include_24hr_vol: 'true',
+          include_market_cap: 'true',
         });
         if (!data || typeof data !== 'object' || Array.isArray(data)) {
           throw new CoinGeckoError('Resposta inesperada da CoinGecko.', { code: 'BAD_RESPONSE' });
@@ -162,7 +164,12 @@ export async function getSolanaTokenPrices(mints, batchSize = 100) {
       const entry = found ? data[found] : null;
       const priceUsd = num(entry?.usd);
       if (priceUsd !== null && priceUsd > 0) {
-        prices.set(mint, { priceUsd, change24hPct: num(entry.usd_24h_change) });
+        prices.set(mint, {
+          priceUsd,
+          change24hPct: num(entry.usd_24h_change),
+          volume24hUsd: num(entry.usd_24h_vol),
+          marketCapUsd: num(entry.usd_market_cap),
+        });
       }
     }
   }

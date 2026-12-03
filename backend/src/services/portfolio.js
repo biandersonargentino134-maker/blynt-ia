@@ -34,6 +34,7 @@ export function buildPortfolio({ sol, solPrice, tokens, tokenPrices, counts }) {
     raw.push({
       type: 'SOL', mint: null, symbol: 'SOL', name: 'Solana',
       amount: sol.amount, priceUsd: solPrice.priceUsd, change24hPct: solPrice.change24hPct,
+      volume24hUsd: solPrice.volume24hUsd ?? null, marketCapUsd: solPrice.marketCapUsd ?? null,
       valueUsd: sol.amountNumber * solPrice.priceUsd,
     });
   }
@@ -44,6 +45,7 @@ export function buildPortfolio({ sol, solPrice, tokens, tokenPrices, counts }) {
     raw.push({
       type: 'TOKEN', mint: t.mint, symbol: known?.symbol ?? null, name: known?.name ?? null,
       amount: t.amount, priceUsd: p.priceUsd, change24hPct: p.change24hPct,
+      volume24hUsd: p.volume24hUsd ?? null, marketCapUsd: p.marketCapUsd ?? null,
       valueUsd: t.amountNumber * p.priceUsd,
     });
   }
@@ -105,7 +107,12 @@ export async function getPortfolio(address) {
   if (!solAsset || solAsset.priceUsd === null) {
     throw new CoinGeckoError('A CoinGecko não retornou o preço do SOL.', { code: 'BAD_RESPONSE' });
   }
-  const solPrice = { priceUsd: solAsset.priceUsd, change24hPct: solAsset.change24hPct };
+  const solPrice = {
+    priceUsd: solAsset.priceUsd,
+    change24hPct: solAsset.change24hPct,
+    volume24hUsd: solAsset.volume24hUsd,
+    marketCapUsd: solAsset.marketCapUsd,
+  };
 
   // Preço dos tokens é degradável: falha vira aviso e os tokens ficam "sem preço".
   let tokenPrices = new Map();
