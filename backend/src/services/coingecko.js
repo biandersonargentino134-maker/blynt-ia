@@ -102,3 +102,56 @@ export async function getMarkets(ids) {
   cache.set(key, { at: Date.now(), value });
   return { ...value, cached: false };
 }
+
+// Preços em USD de tokens da Solana pelo endereço do mint (endpoint /simple/token_price/solana).
+// Retorna { prices: Map(mint -> { priceUsd, change24hPct }), errors: [codigos] }.
+// Falha em um lote não derruba os demais; tokens sem preço na CoinGecko simplesmente não entram no Map.
+export async function getSolanaTokenPrices(mints, batchSize = 100) {
+  const unique = [...new Set(mints)];
+  const prices = new Map();
+  const errors = [];
+
+  for (let i = 0; i < unique.length; i += batchSize) {
+    const batch = unique.slice(i, i + batchSize);
+    const key = `solana-tokens:${[...batch].sort().join(',')}`;
+    let data;
+
+    const cached = cache.get(key);
+    if (cached && Date.now() - cached.at < CACHE_TTL_MS) {
+      data = cached.value;
+    } else {
+      try {
+        data = await request('/simple/token_price/solana', {
+          contract_addresses: batch.join(','),
+          vs_currencies: 'usd',
+          include_24hr_change: 'true',
+        });
+        if (!data || typeof data !== 'object' || Array.isArray(data)) {
+          throw new CoinGeckoError('Resposta inesperada da CoinGecko.', { code: 'BAD_RESPONSE' });
+        }
+        cache.set(key, { at: Date.now(), value: data });
+      } catch (err) {
+        if (!(err instanceof CoinGeckoError)) throw err;
+        errors.push(err.code);
+        continue;
+      }
+    }
+
+    // A CoinGecko pode devolver a chave com caixa diferente da enviada; casa por igualdade exata
+    // e, na falta, por minúsculas (só se não houver ambiguidade).
+    const lower = new Map();
+    for (const k of Object.keys(data)) {
+      const l = k.toLowerCase();
+      lower.set(l, lower.has(l) ? null : k);
+    }
+    for (const mint of batch) {
+      const found = Object.hasOwn(data, mint) ? mint : lower.get(mint.toLowerCase());
+      const entry = found ? data[found] : null;
+      const priceUsd = num(entry?.usd);
+      if (priceUsd !== null && priceUsd > 0) {
+        prices.set(mint, { priceUsd, change24hPct: num(entry.usd_24h_change) });
+      }
+    }
+  }
+  return { prices, errors };
+}
