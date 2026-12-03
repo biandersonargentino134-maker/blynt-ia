@@ -40,7 +40,7 @@ Uma tarefa por vez. Ao final: testar, atualizar `CURRENT_PROGRESS.md`, sugerir c
 Provedor de IA mantido em aberto. O agente (módulo 04) fica em espera até instrução específica. Ordem das próximas tarefas, uma por vez:
 
 1. Tarefa 03 — CoinGecko: preços e indicadores (concluída).
-2. Tarefa 04 — Solana: leitura de saldos SOL e tokens SPL de um endereço (backend).
+2. Tarefa 04 — Solana: leitura de saldos SOL e tokens SPL de um endereço (backend) (implementada; teste real pendente).
 3. Tarefa 05 — Análise de portfólio: valor, distribuição e concentração.
 4. Tarefa 06 — Detecção de riscos baseada em regras.
 5. Depois: interface dos módulos, alertas e, só com instrução, o agente de IA.

@@ -40,6 +40,8 @@ backend/src/
   routes/market.js # GET /api/market/prices?ids=...
   services/coingecko.js  # cliente CoinGecko (timeout, cache 60 s, erros tipados)
   config/assets.js       # ativos padrão e limite de IDs
+  routes/wallet.js       # GET /api/wallet/:address/balances
+  services/solana.js     # cliente JSON-RPC da Solana (somente leitura, sem dependências extras)
 backend/test/            # testes (node --test, sem dependências extras)
 frontend/src/
   main.jsx · App.jsx (rotas) · index.css (tema Tailwind)
@@ -64,5 +66,6 @@ Serviços, ferramentas do agente e componentes serão criados nas tarefas dos m�
 | D8 | Supabase só quando necessário | Evitar complexidade prematura |
 | D11 | Cache em memória de 60 s e chave Demo opcional na CoinGecko | Respeitar limites de taxa; funcionar sem chave em desenvolvimento |
 | D12 | Camada de IA adiada e desacoplada: módulos 01–03 expõem funções/rotas que retornam dados estruturados e não dependem de nenhum provedor | O agente futuro as usará como ferramentas por uma interface própria de provedor, sem refazer os módulos |
+| D13 | Solana via JSON-RPC com `fetch` e validação base58 própria, sem `@solana/web3.js` no backend | Só leitura de saldos; evita dependência pesada. Reavaliar se surgirem necessidades que a biblioteca resolva melhor |
 | D9 | `react-router-dom` para rotas do frontend | Um módulo por rota; biblioteca padrão e oficial do ecossistema React |
 | D10 | Tema via tokens `@theme` do Tailwind v4 (`bg`, `surface`, `line`, `neon`, `muted`) | Consistência visual sem config extra |

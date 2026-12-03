@@ -3,19 +3,39 @@
 **Atualizado em:** 2026-12-02
 
 ## Fase atual
+Dia 4 — Tarefa 04: Consulta de carteiras Solana (backend). Código implementado e testado com RPC simulado; **teste real com o RPC da Solana PENDENTE** (não executado). Não dar como concluída antes disso.
+
+Tarefa anterior (03, CoinGecko): concluída e validada com a API real em 2026-12-02.
+
+### Fase da Tarefa 03
 Dia 3 — Tarefa 03: Integração inicial com CoinGecko. Concluída: testes automatizados (simulados) e teste real com a API da CoinGecko executados com sucesso em 2026-12-02.
 
 ## Funcionalidades implementadas
 - Frontend: layout dark mode, rotas dos 5 módulos (placeholders) e indicador de status da API.
 - Backend: `GET /api/health`.
+- Backend: `GET /api/wallet/:address/balances` — saldo de SOL (lamports e SOL) e tokens SPL (programas Token e Token-2022) de um endereço público, via JSON-RPC. Tokens do mesmo mint são somados, saldos zerados são omitidos, valores em BigInt/string (sem perda de precisão). Cache de 15 s, timeout de 10 s, validação base58 de 32 bytes. Somente leitura (`getBalance` e `getTokenAccountsByOwner`).
+- Erros do RPC: 429 → 429; timeout → 504; demais → 502 (`UPSTREAM_STATUS`, `RPC_ERROR`, `NETWORK`, `BAD_RESPONSE`).
 - Backend: `GET /api/market/prices?ids=bitcoin,solana` com preço, market cap, ranking, volume 24h, variação 24h e 7d, máxima/mínima 24h (USD). Sem `ids`, usa 8 ativos padrão.
 - Validação de entrada (1–25 IDs), cache de 60 s, timeout de 8 s, campos ausentes viram `null`, IDs inexistentes retornam em `notFound`.
 - Erros: 429 da CoinGecko → 429; timeout → 504; demais falhas → 502; tratamento centralizado em `app.js`.
 
-Módulos 02 a 05 não implementados. Nenhuma IA integrada.
+Módulo 02 parcial (apenas leitura de saldos no backend; sem Phantom, sem preços/valor do portfólio). Módulos 03 a 05 não implementados. Nenhuma IA integrada.
 
 ## Funcionalidades pendentes
 Ver `DEVELOPMENT_PLAN.md` (seção "Ajuste de plano").
+
+## Arquivos criados (Tarefa 04)
+```
+backend/src/services/solana.js
+backend/src/routes/wallet.js
+backend/test/wallet.test.js
+```
+
+## Arquivos modificados (Tarefa 04)
+```
+backend/src/app.js (rota /api/wallet e erro SolanaError)
+docs/ARCHITECTURE.md  docs/DEVELOPMENT_PLAN.md  docs/CURRENT_PROGRESS.md
+```
 
 ## Arquivos criados (Tarefa 03)
 ```
@@ -42,6 +62,21 @@ Frontend ↔ backend (`/api/health`). CoinGecko: implementada e validada com a A
 ## Testes realizados
 - `npm test` no backend: 7 testes passando (normalização, cache, campos nulos, 429, falha de rede, validação, ativos padrão). A CoinGecko foi simulada, pois o ambiente de desenvolvimento não acessa a API real.
 - NÃO testado: chamada real à CoinGecko (verificar localmente com `curl http://localhost:3001/api/market/prices?ids=solana`).
+
+## Teste real da carteira Solana — PENDENTE
+Status: **não executado**. Testes automatizados: 17/17 passando (10 novos com RPC simulado). O ambiente do Claude não acessa o RPC real.
+
+Como executar (PowerShell, dentro de `backend/`, com `npm run dev` rodando): `Invoke-WebRequest "http://localhost:3001/api/wallet/ENDERECO/balances" -UseBasicParsing`.
+
+Critérios de sucesso (marcar apenas após ver o resultado):
+- [ ] Endereço de teste conhecido (System Program `11111111111111111111111111111111`): HTTP 200, `source: "solana-rpc"`, `sol` preenchido, `tokens: []`.
+- [ ] Endereço real de uma carteira Phantom (pública): saldo de SOL confere com a Phantom e tokens aparecem com `mint`, `amount`, `decimals`.
+- [ ] Segunda chamada em até 15 s: `cached: true`.
+- [ ] `/api/wallet/abc/balances`: HTTP 400.
+
+Resultado do teste: _a preencher após a execução (data, status HTTP, observações)._
+
+Observações: o RPC público (`api.mainnet-beta.solana.com`) tem limites e pode responder 403/429. Se ocorrer, usar um RPC de provedor próprio em `SOLANA_RPC_URL` (nunca commitar a URL com chave). Tokens são identificados só pelo `mint`; nomes e preços ficam para a análise de portfólio (Tarefa 05).
 
 ## Teste real da CoinGecko — EXECUTADO COM SUCESSO (2026-12-02)
 Ambiente: Windows PowerShell, Node.js v26.14.0, backend em `localhost:3001`, sem chave de API (limite público). Nenhuma alteração de código foi necessária.
@@ -71,7 +106,7 @@ Limitações conhecidas da implementação (sem alteração nesta etapa):
 - Deploy na Vercel exigirá `vercel.json` com fallback de SPA.
 
 ## Variáveis de ambiente necessárias
-Backend: `PORT`, `FRONTEND_URL`, `COINGECKO_API_KEY` (opcional), `COINGECKO_BASE_URL` (opcional), `SOLANA_RPC_URL`, `AI_API_KEY` (futuro), `SUPABASE_*` (só se usado).
+Backend: `PORT`, `FRONTEND_URL`, `COINGECKO_API_KEY` (opcional), `COINGECKO_BASE_URL` (opcional), `SOLANA_RPC_URL` (opcional; padrão: RPC público), `AI_API_KEY` (futuro), `SUPABASE_*` (só se usado).
 Frontend: `VITE_API_URL`.
 
 ## Última tarefa concluída
@@ -81,7 +116,7 @@ Tarefa 03 — Integração inicial com CoinGecko.
 Windows + PowerShell; Node.js v26.14.0; projeto em `Desktop\Blynt AI\blynt-ia-bootstrap` (caminho com espaço: usar aspas no `cd`). Scripts do PowerShell liberados com `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
 
 ## Próxima tarefa exata
-Tarefa 04 — Consulta de carteiras Solana (backend): serviço e rota que, dado um endereço público, retornam saldo de SOL e tokens SPL via RPC, com validação do endereço e tratamento de erros. Somente leitura; sem Phantom no frontend ainda.
+Primeiro: executar o teste real da carteira Solana (seção acima). Depois, Tarefa 05 — Análise de portfólio: valor em USD (SOL via CoinGecko; tokens SPL pelo endpoint de preço por contrato da CoinGecko), distribuição percentual e concentração, sem IA.
 
 ## Instruções para continuar
 1. Ler este arquivo; consultar `ARCHITECTURE.md` só se necessário.
