@@ -3,12 +3,19 @@
 **Atualizado em:** 2026-12-03
 
 ## Fase atual
-Dia 6 — Tarefa 06: Detecção de riscos baseada em regras (backend) **concluída** em 2026-12-03, validada com dados reais (RPC da Solana + CoinGecko com chave Demo). Ressalvas na seção "Teste real dos riscos".
+Dia 7 — Tarefa 07: Interface do frontend (Mercado, Carteira, Riscos) **concluída** em 2026-12-03. Verificada com API simulada em navegador headless e **confirmada pelo usuário no PC dele com backend e frontend reais** ("tudo funcionando perfeitamente").
 
-Tarefas concluídas: 01 (bootstrap), 02 (layout/rotas), 03 (CoinGecko), 04 (carteiras Solana), 05 (portfólio), 06 (riscos por regras).
+Tarefas concluídas: 01 a 07. **Aguardando sinal do usuário para iniciar a Tarefa 08.**
 
 ## Funcionalidades implementadas
-- Frontend: layout dark mode, rotas dos 5 módulos (placeholders) e indicador de status da API. Ainda não consome os endpoints de mercado/carteira.
+- Frontend (Tarefa 07):
+  - Layout dark mode (verde neon), sidebar/barra inferior mobile, indicador de status da API.
+  - **Mercado** (`/`): tabela dos 8 ativos padrão (preço, 24h, 7d, volume, market cap) e cartões de riscos de mercado; botão Atualizar e horário da última atualização.
+  - **Carteira** (`/wallet`): campo de endereço público + botão Phantom (somente leitura: lê só a chave pública, nenhuma assinatura/transação); KPIs (valor total, variação 24h, ativos com preço, maior posição/HHI), tabela de posições com barra de participação (15 linhas, "mostrar todas"), avisos, contagem de tokens sem preço, link do token no Solscan para tokens sem símbolo.
+  - **Riscos** (`/risk`): nível geral, contagem por severidade e cartões de alerta com indicador, valor, período e critério; mostra `warnings`, cobertura e aviso legal.
+  - Endereço guardado em `localStorage` (try/catch) e compartilhado entre Carteira e Riscos via `WalletContext`.
+  - Estados de carregamento, erro (mensagem do backend, ex.: limite de requisições; "backend fora do ar"), carteira vazia e endereço inválido.
+  - Agente e Alertas continuam como placeholders.
 - Backend:
   - `GET /api/health`.
   - `GET /api/market/prices?ids=...` (CoinGecko `/coins/markets`; cache 60 s).
@@ -36,6 +43,23 @@ Módulos 04 e 05 (agente e alertas) não implementados. Nenhuma IA integrada.
 
 ## Funcionalidades pendentes
 Ver `DEVELOPMENT_PLAN.md` ("Ajuste de plano").
+
+## Arquivos criados (Tarefa 07)
+```
+frontend/src/utils/format.js
+frontend/src/hooks/useAsync.js  frontend/src/hooks/usePhantom.js
+frontend/src/context/WalletContext.jsx
+frontend/src/components/ui.jsx  AddressBar.jsx  AlertCard.jsx
+```
+
+## Arquivos modificados (Tarefa 07)
+```
+frontend/src/services/api.js  (ApiError, getPrices, getMarketRisks, getPortfolio, getWalletRisks)
+frontend/src/App.jsx  (WalletProvider)
+frontend/src/pages/Dashboard.jsx  Wallet.jsx  Risk.jsx
+docs/ARCHITECTURE.md  docs/DEVELOPMENT_PLAN.md  docs/CURRENT_PROGRESS.md
+```
+Sem novas dependências.
 
 ## Arquivos criados (Tarefa 06)
 ```
@@ -83,6 +107,7 @@ backend/api/index.js  backend/vercel.json  frontend/vercel.json  docs/DEPLOY.md
 - CoinGecko `/simple/token_price/solana`: validada com chave Demo, direto e pela rota `/portfolio` (2026-12-03). Sem chave: 1 endereço funciona, 5 ou mais retornam 400 e há limite de ~5 chamadas/min (429). **Chave Demo é necessária para o portfólio.**
 
 ## Testes realizados
+- Frontend (Tarefa 07): `npm run build` OK; verificado em Chrome headless com servidor de API simulado (dados baseados nos testes reais): Mercado, Carteira (15 → 25 linhas ao expandir), Riscos, navegação entre Carteira e Riscos, endereço inválido, Phantom ausente (mensagem) e Phantom simulada (endereço preenchido), erro 429, backend fora do ar (e badge "API offline"), carteira vazia, sem rolagem horizontal em 390 px. Corrigido durante a verificação: texto do indicador invadindo a coluna do valor nos cartões de alerta.
 - `npm test` no backend: 40/40 passando (market, wallet, portfolio, risk), com RPC e CoinGecko simulados.
 - Teste real da CoinGecko (2026-12-02): 200, dados reais, cache, `notFound`. OK.
 - Teste real da Solana (2026-12-03): endereço System Program retornou 4868 tokens, `sol` preenchido (0.000000001), `cached: False` na 1ª chamada e `cached: True` na 2ª com mesmo `fetchedAt`; endereço inválido retornou 400; carteira do usuário (`HQGXhgY1Vm6nwgZsSHWBM73YJKo3etZpZzbU7hoiV82c`) retornou 0 SOL e sem tokens. Não conferido: saldo de SOL contra carteira com saldo > 0 (a carteira do usuário está zerada).
@@ -138,6 +163,10 @@ Calibração dos limiares (decisão pendente do usuário):
 - Concentração e HHI disparam juntos pela mesma causa, o que infla a contagem de alertas altos (2 altos para um problema). Opções: manter; limitar HHI a severidade média quando a concentração já alertou; ou suprimir o HHI nesse caso.
 - Demais limiares mantidos como estão.
 
+## Teste real do frontend — CONCLUÍDO (2026-12-03)
+O usuário rodou backend e frontend reais e confirmou que tudo funcionou perfeitamente. Não foram enviados detalhes por tela; em especial, não foi informado se o botão da Phantom foi testado com a extensão real (só foi testado com Phantom simulada pelo Claude).
+Pendente opcional: confirmar a Phantom real; layout em celular real.
+
 ## Problemas conhecidos
 - Provedor de IA em aberto (D7); agente em espera por decisão do usuário.
 - Respostas de `/balances` podem ter centenas de KB em endereços muito povoados (a `/portfolio` não devolve a lista de tokens sem preço, só contagens).
@@ -152,10 +181,10 @@ Frontend: `VITE_API_URL`.
 Windows + PowerShell; Node.js v26.14.0; projeto em `Desktop\Blynt AI\blynt-ia-bootstrap` (caminho com espaço: usar aspas no `cd`). Scripts do PowerShell liberados com `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
 
 ## Última tarefa concluída
-Tarefa 06 — Detecção de riscos baseada em regras.
+Tarefa 07 — Interface do frontend (Mercado, Carteira, Riscos).
 
 ## Próxima tarefa exata
-A definir com o usuário. Opções: (a) interface do frontend para mercado, carteira (Phantom somente leitura) e riscos, consumindo as rotas já prontas; (b) alertas inteligentes (módulo 05); (c) agente de IA, somente mediante instrução específica e depois de escolher o provedor. Recomendação: (a), pois todo o backend de dados está validado e o produto ainda não tem interface funcional.
+**Aguardar o sinal do usuário.** Não iniciar a Tarefa 08 antes disso. Opções a discutir quando ele sinalizar: (a) refinamentos da interface (nomes/símbolos de tokens, gráficos), (b) alertas inteligentes (módulo 05), (c) agente de IA, somente mediante instrução específica e depois de escolher o provedor, (d) deploy (arquivos já prontos em `docs/DEPLOY.md`). Decisão pendente herdada da Tarefa 06: calibração do HHI (alerta duplicado com a concentração; hoje mantido como está).
 
 ## Instruções para continuar
 1. Ler este arquivo; consultar `ARCHITECTURE.md` só se necessário.

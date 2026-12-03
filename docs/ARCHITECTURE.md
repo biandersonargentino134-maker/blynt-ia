@@ -56,7 +56,12 @@ frontend/src/
   services/api.js        # cliente HTTP do backend (VITE_API_URL)
   hooks/useApiHealth.js  # verifica GET /api/health a cada 30 s
   components/            # Layout, Sidebar/MobileNav, ApiStatus, ModulePlaceholder
-  pages/                 # Dashboard, Wallet, Risk, Agent, Alerts, NotFound
+  pages/                 # Dashboard (Mercado), Wallet (Carteira), Risk (Riscos), Agent, Alerts, NotFound
+  context/WalletContext.jsx  # endereço da carteira (localStorage), compartilhado entre Carteira e Riscos
+  hooks/useAsync.js      # carga assíncrona com cancelamento, erro e reload
+  hooks/usePhantom.js    # Phantom somente leitura (apenas chave pública)
+  utils/format.js        # formatação pt-BR de USD, porcentagem, quantidades
+  components/            # + ui.jsx (Card, Stat, Loading, ErrorBox...), AddressBar, AlertCard
 ```
 Serviços, ferramentas do agente e componentes serão criados nas tarefas dos módulos.
 
@@ -78,5 +83,7 @@ Serviços, ferramentas do agente e componentes serão criados nas tarefas dos m�
 | D15 | Preço do SOL é obrigatório (erro se falhar); preço de tokens é degradável (aviso + "sem preço") | Nunca inventar valor, mas não derrubar a análise por falha parcial |
 | D16 | Risco por regras determinísticas, com limiares em arquivo de configuração e alertas estruturados (indicador, valor, limiar, período, critério) | Explicável e sem IA; o agente futuro só lê estes alertas como ferramenta e os explica, sem recalcular |
 | D17 | SOL e wSOL agrupados nas regras de concentração e queda; dado ausente nunca gera alerta | Evitar subestimar concentração e falsos positivos |
+| D18 | Frontend consome só o backend (`services/api.js`); nunca chama CoinGecko/RPC direto e não guarda chaves | Segredos ficam no backend |
+| D19 | Phantom somente leitura: `connect()` para obter a chave pública, sem `signTransaction`/`signMessage`; endereço manual como alternativa | Segurança e escopo do hackathon |
 | D9 | `react-router-dom` para rotas do frontend | Um módulo por rota; biblioteca padrão e oficial do ecossistema React |
 | D10 | Tema via tokens `@theme` do Tailwind v4 (`bg`, `surface`, `line`, `neon`, `muted`) | Consistência visual sem config extra |

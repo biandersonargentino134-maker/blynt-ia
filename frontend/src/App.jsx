@@ -1,4 +1,5 @@
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { WalletProvider } from './context/WalletContext.jsx';
 import Layout from './components/Layout.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import Wallet from './pages/Wallet.jsx';
@@ -9,17 +10,19 @@ import NotFound from './pages/NotFound.jsx';
 
 export default function App() {
   return (
-    <BrowserRouter>
-      <Routes>
-        <Route element={<Layout />}>
-          <Route path="/" element={<Dashboard />} />
-          <Route path="/wallet" element={<Wallet />} />
-          <Route path="/risk" element={<Risk />} />
-          <Route path="/agent" element={<Agent />} />
-          <Route path="/alerts" element={<Alerts />} />
-          <Route path="*" element={<NotFound />} />
-        </Route>
-      </Routes>
-    </BrowserRouter>
+    <WalletProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route element={<Layout />}>
+            <Route path="/" element={<Dashboard />} />
+            <Route path="/wallet" element={<Wallet />} />
+            <Route path="/risk" element={<Risk />} />
+            <Route path="/agent" element={<Agent />} />
+            <Route path="/alerts" element={<Alerts />} />
+            <Route path="*" element={<NotFound />} />
+          </Route>
+        </Routes>
+      </BrowserRouter>
+    </WalletProvider>
   );
 }
