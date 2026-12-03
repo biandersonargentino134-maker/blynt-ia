@@ -1,9 +1,9 @@
 # Blynt IA — Progresso Atual
 
-**Atualizado em:** 2026-12-02
+**Atualizado em:** 2026-12-03
 
 ## Fase atual
-Dia 4 — Tarefa 04: Consulta de carteiras Solana (backend). Código implementado e testado com RPC simulado; **teste real com o RPC da Solana PENDENTE** (não executado). Não dar como concluída antes disso.
+Dia 4 — Tarefa 04: Consulta de carteiras Solana (backend). Código implementado, testado com RPC simulado e **parcialmente validado com o RPC real da Solana (2026-12-02)**. Faltam confirmar o cache em chamada real e o saldo de SOL em uma carteira com saldo maior que zero. Não dar como concluída antes disso.
 
 Tarefa anterior (03, CoinGecko): concluída e validada com a API real em 2026-12-02.
 
@@ -63,20 +63,36 @@ Frontend ↔ backend (`/api/health`). CoinGecko: implementada e validada com a A
 - `npm test` no backend: 7 testes passando (normalização, cache, campos nulos, 429, falha de rede, validação, ativos padrão). A CoinGecko foi simulada, pois o ambiente de desenvolvimento não acessa a API real.
 - NÃO testado: chamada real à CoinGecko (verificar localmente com `curl http://localhost:3001/api/market/prices?ids=solana`).
 
-## Teste real da carteira Solana — PENDENTE
-Status: **não executado**. Testes automatizados: 17/17 passando (10 novos com RPC simulado). O ambiente do Claude não acessa o RPC real.
+## Teste real da carteira Solana — PARCIALMENTE EXECUTADO (2026-12-02)
+Ambiente: Windows PowerShell, Node.js v26.14.0, RPC público (`api.mainnet-beta.solana.com`), sem chave.
 
-Como executar (PowerShell, dentro de `backend/`, com `npm run dev` rodando): `Invoke-WebRequest "http://localhost:3001/api/wallet/ENDERECO/balances" -UseBasicParsing`.
+Resultados observados:
+- Endereço System Program (`11111111111111111111111111111111`): HTTP 200 com milhares de tokens SPL reais, `amount` em string, `rawAmount`, `decimals` e `accounts` (ex.: mint de SOL embrulhado com 7 contas somadas; outros mints com 73 e 201 contas somadas). Isso confirma a leitura de `getTokenAccountsByOwner`, a soma por mint e o formato de saída. **A expectativa anterior de `tokens: []` para esse endereço estava errada:** ele recebe tokens enviados por engano. A saída colada foi só o final do terminal (o início foi cortado): aparecem ~2.400 mints e o `fetchedAt` 21:03:54 UTC, mas não aparecem o campo `sol` nem o campo `cached` desse endereço. A resposta tem ~359 KB só para este endereço.
+- `/api/wallet/abc/balances`: HTTP 400 `{"error":"Endereço Solana inválido."}`.
+- Carteira Phantom do usuário (`HQGXhgY1Vm6nwgZsSHWBM73YJKo3etZpZzbU7hoiV82c`): HTTP 200, `sol.lamports: "0"`, `tokens: []`, `cached: false`. Resposta coerente com carteira vazia na mainnet. Falta confirmar que a Phantom também mostra saldo zero (ou se está em outra rede/conta).
 
-Critérios de sucesso (marcar apenas após ver o resultado):
-- [ ] Endereço de teste conhecido (System Program `11111111111111111111111111111111`): HTTP 200, `source: "solana-rpc"`, `sol` preenchido, `tokens: []`.
-- [ ] Endereço real de uma carteira Phantom (pública): saldo de SOL confere com a Phantom e tokens aparecem com `mint`, `amount`, `decimals`.
-- [ ] Segunda chamada em até 15 s: `cached: true`.
-- [ ] `/api/wallet/abc/balances`: HTTP 400.
+Critérios:
+- [x] HTTP 200 com `source: "solana-rpc"` em carteira real.
+- [x] Tokens SPL lidos, somados por mint e com decimais corretos.
+- [x] Endereço inválido retorna 400.
+- [ ] Saldo de SOL conferido contra uma carteira com saldo maior que zero (carteira do usuário está zerada).
+- [ ] Segunda chamada em até 15 s retorna `cached: true` (o campo não ficou visível na saída colada; fechar com o script de verificação abaixo).
 
-Resultado do teste: _a preencher após a execução (data, status HTTP, observações)._
+Script para fechar os itens pendentes (imprime só um resumo, sem despejar a resposta inteira):
+```powershell
+$u = "http://localhost:3001/api/wallet/11111111111111111111111111111111/balances"
+1..2 | ForEach-Object {
+  $j = (Invoke-WebRequest -Uri $u -UseBasicParsing).Content | ConvertFrom-Json
+  "Chamada $_ -> cached: $($j.cached) | SOL: $($j.sol.amount) | lamports: $($j.sol.lamports) | tokens: $($j.tokens.Count) | fetchedAt: $($j.fetchedAt)"
+}
+```
+Esperado: chamada 1 com `cached: False` e chamada 2 com `cached: True`, com o mesmo `fetchedAt`. O saldo de SOL do System Program é só uma checagem de que o campo vem preenchido; a conferência de valor contra a Phantom exige uma carteira com saldo.
 
-Observações: o RPC público (`api.mainnet-beta.solana.com`) tem limites e pode responder 403/429. Se ocorrer, usar um RPC de provedor próprio em `SOLANA_RPC_URL` (nunca commitar a URL com chave). Tokens são identificados só pelo `mint`; nomes e preços ficam para a análise de portfólio (Tarefa 05).
+Observações:
+- Payload: endereços muito povoados geram respostas de centenas de KB. Considerar limite/paginação ou filtro na Tarefa 05 (ex.: só tokens com preço conhecido).
+- O RPC público funcionou nesta execução, sem 403/429. Pode limitar em uso intenso; se ocorrer, usar RPC próprio em `SOLANA_RPC_URL` (sem commitar a URL).
+- Carteiras podem ter muitos tokens desconhecidos/sem preço; `amount` (string) é exato e `amountNumber` é aproximado para valores muito grandes. A Tarefa 05 deverá precificar só o que a CoinGecko reconhece e tratar o restante como "sem preço".
+- Respostas de endereços muito povoados são grandes; avaliar limite/paginação na Tarefa 05 se necessário.
 
 ## Teste real da CoinGecko — EXECUTADO COM SUCESSO (2026-12-02)
 Ambiente: Windows PowerShell, Node.js v26.14.0, backend em `localhost:3001`, sem chave de API (limite público). Nenhuma alteração de código foi necessária.
@@ -116,7 +132,7 @@ Tarefa 03 — Integração inicial com CoinGecko.
 Windows + PowerShell; Node.js v26.14.0; projeto em `Desktop\Blynt AI\blynt-ia-bootstrap` (caminho com espaço: usar aspas no `cd`). Scripts do PowerShell liberados com `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
 
 ## Próxima tarefa exata
-Primeiro: executar o teste real da carteira Solana (seção acima). Depois, Tarefa 05 — Análise de portfólio: valor em USD (SOL via CoinGecko; tokens SPL pelo endpoint de preço por contrato da CoinGecko), distribuição percentual e concentração, sem IA.
+Primeiro: fechar os dois itens pendentes do teste real da carteira Solana (seção acima). Depois, Tarefa 05 — Análise de portfólio: valor em USD (SOL via CoinGecko; tokens SPL pelo endpoint de preço por contrato da CoinGecko), distribuição percentual e concentração, sem IA.
 
 ## Instruções para continuar
 1. Ler este arquivo; consultar `ARCHITECTURE.md` só se necessário.
