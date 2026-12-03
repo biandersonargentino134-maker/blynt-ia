@@ -113,7 +113,7 @@ export async function getPortfolio(address) {
     const result = await getSolanaTokenPrices(sel.selected.map((t) => t.mint), TOKEN_PRICE_BATCH_SIZE);
     tokenPrices = result.prices;
     if (result.errors.length > 0) {
-      warnings.push(`Parte dos preços de tokens não pôde ser obtida na CoinGecko (${[...new Set(result.errors)].join(', ')}). Esses tokens aparecem como sem preço.`);
+      warnings.push(`Parte dos preços de tokens não pôde ser obtida na CoinGecko (${[...new Set(result.errors)].join(', ')}). Esses tokens aparecem como sem preço.${process.env.COINGECKO_API_KEY ? '' : ' Dica: sem chave a CoinGecko limita bastante as consultas; configure COINGECKO_API_KEY (chave Demo gratuita) no .env do backend.'}`);
     }
   }
   if (sel.skippedByLimit > 0) {

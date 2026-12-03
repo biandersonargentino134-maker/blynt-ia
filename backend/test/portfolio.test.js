@@ -153,6 +153,19 @@ test('rota /portfolio: falha nos preços de tokens vira aviso, SOL continua valo
   assert.match(j.warnings[0], /RATE_LIMITED/);
 });
 
+test('rota /portfolio: aviso inclui o status HTTP recebido da CoinGecko', async () => {
+  const warn = console.warn;
+  console.warn = () => {};
+  cgHandler = (u) => (u.includes('/coins/markets') ? okCg(u) : { status: 400, body: { error: 'x' } });
+  try {
+    const j = await (await realFetch(`${base}/api/wallet/${ADDR}/portfolio`)).json();
+    assert.match(j.warnings[0], /UPSTREAM_STATUS HTTP 400/);
+    assert.match(j.warnings[0], /COINGECKO_API_KEY/);
+  } finally {
+    console.warn = warn;
+  }
+});
+
 test('rota /portfolio: falha no preço do SOL retorna erro (não inventa valor)', async () => {
   cgHandler = () => ({ status: 429, body: {} });
   const r = await realFetch(`${base}/api/wallet/${ADDR}/portfolio`);

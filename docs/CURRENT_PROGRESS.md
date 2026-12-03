@@ -3,9 +3,9 @@
 **Atualizado em:** 2026-12-03
 
 ## Fase atual
-Dia 5 — Tarefa 05: Análise de portfólio (backend). Código implementado e testado com dados simulados (25/25); **teste real PENDENTE**. Não dar como concluída antes disso.
+Dia 5 — Tarefa 05: Análise de portfólio (backend) **concluída** em 2026-12-03, validada com APIs reais (RPC da Solana + CoinGecko com chave Demo).
 
-Tarefas anteriores: 01 (bootstrap), 02 (layout/rotas), 03 (CoinGecko, validada com API real em 2026-12-02), 04 (carteiras Solana, validada com RPC real em 2026-12-03).
+Tarefas concluídas: 01 (bootstrap), 02 (layout/rotas), 03 (CoinGecko), 04 (carteiras Solana), 05 (portfólio).
 
 ## Funcionalidades implementadas
 - Frontend: layout dark mode, rotas dos 5 módulos (placeholders) e indicador de status da API. Ainda não consome os endpoints de mercado/carteira.
@@ -55,26 +55,45 @@ backend/api/index.js  backend/vercel.json  frontend/vercel.json  docs/DEPLOY.md
 - Frontend ↔ backend (`/api/health`).
 - CoinGecko `/coins/markets`: validada com API real (2026-12-02).
 - Solana RPC (`getBalance`, `getTokenAccountsByOwner`): validada com RPC real (2026-12-03).
-- CoinGecko `/simple/token_price/solana`: implementada; **não validada com API real**.
+- CoinGecko `/simple/token_price/solana`: validada com chave Demo, direto e pela rota `/portfolio` (2026-12-03). Sem chave: 1 endereço funciona, 5 ou mais retornam 400 e há limite de ~5 chamadas/min (429). **Chave Demo é necessária para o portfólio.**
 
 ## Testes realizados
-- `npm test` no backend: 25/25 passando (market, wallet, portfolio), com RPC e CoinGecko simulados.
+- `npm test` no backend: 26/26 passando (market, wallet, portfolio), com RPC e CoinGecko simulados.
 - Teste real da CoinGecko (2026-12-02): 200, dados reais, cache, `notFound`. OK.
 - Teste real da Solana (2026-12-03): endereço System Program retornou 4868 tokens, `sol` preenchido (0.000000001), `cached: False` na 1ª chamada e `cached: True` na 2ª com mesmo `fetchedAt`; endereço inválido retornou 400; carteira do usuário (`HQGXhgY1Vm6nwgZsSHWBM73YJKo3etZpZzbU7hoiV82c`) retornou 0 SOL e sem tokens. Não conferido: saldo de SOL contra carteira com saldo > 0 (a carteira do usuário está zerada).
 
-## Teste real do portfólio — PENDENTE
-Critérios (marcar só após ver o resultado):
-- [ ] Carteira com saldo: `totals.valueUsd` coerente com a Phantom/Solscan; SOL e tokens conhecidos com preço.
-- [ ] `sharePct` soma ~100 e `concentration.top1Pct` coincide com a primeira posição.
-- [ ] Chave de preço de token: confirmar que a CoinGecko devolve as chaves com a caixa esperada (o código aceita igualdade exata ou minúsculas).
-- [ ] Carteira com muitos tokens (ex.: System Program, 4868 tokens): `tokensSkippedByLimit` > 0 e aviso de limite; resposta rápida o bastante e sem 429.
-- [ ] Carteira vazia (a do usuário): 200 com `valueUsd: 0`, `positions: []`, `concentration: null`.
-Resultado: _a preencher após a execução._
+## Teste real do portfólio — CONCLUÍDO (2026-12-03)
+Carteira `Bq1pvmrs49ks4DTy7ts5HDGoALaGhC81upSyZ9YttMLu`, com `COINGECKO_API_KEY` (Demo) no `backend/.env`:
+- `valueUsd` 1783,30; `pricedAssets` 68 (SOL + 67 tokens); `tokensInWallet` 77; `tokensPriced` 67; `tokensWithoutPrice` 10; `tokensSkippedByLimit` 0; `warnings` vazio; `change24hPct` -5.
+- Maiores posições: wSOL 19,575985296 × 67,90 = 1329,21 (74,54%); token sem símbolo 145,90 × 1,081 = 157,72 (8,84%); USDC 150,40 × 0,9992 = 150,29 (8,43%); SOL 1,0959 × 68,04 = 74,56 (4,18%).
+- Conferência aritmética feita a partir da saída: quantidade × preço bate com `valueUsd`; `top3Pct` 91,81 = 74,54 + 8,84 + 8,43; `hhi` 5724 coerente com as participações.
+- Observação: a carteira é viva; entre testes o número de tokens passou de 76 para 77 e o saldo de SOL mudou.
+
+Critérios:
+- [x] Rota `/portfolio` responde 200 e calcula valor, participação e concentração.
+- [x] Preço de tokens SPL via CoinGecko (com chave Demo) funcionando na rota.
+- [x] Limite de tokens e aviso de limite funcionam (testado com o endereço de 4868 tokens, ainda sem chave).
+- [x] Falha de preços de tokens degrada com aviso, sem derrubar a análise (observado sem chave).
+- [ ] Conferência do valor total contra explorador/Phantom (opcional; não feita).
+- [ ] Carteira vazia (a do usuário) com a rota nova: coberta por teste automatizado, não repetida com a API real.
+
+Pontos para a próxima etapa:
+- **wSOL e SOL são contados como ativos separados.** Nesta carteira, 74,54% é wSOL e 4,18% é SOL; a exposição real ao SOL é ~78,7%. A detecção de riscos (Tarefa 06) deve agrupar wSOL com SOL na regra de concentração, ou o portfólio deve expor esse agrupamento.
+- Tokens fora da lista de conhecidos aparecem só com `mint` (ex.: a 2ª maior posição, 8,84%, não tem símbolo). Nomes/símbolos podem ser obtidos depois (para a interface), sem mudar os cálculos.
+
+Diagnóstico (2026-12-03), consultas diretas à CoinGecko com os tokens reais da carteira de teste (76 tokens):
+- Sem chave: 1 token → 200; 5, 10, 25 e 50 tokens → 400 (corpo vazio); 76 tokens → 429 (limite de requisições; o acesso sem chave tem ~5 chamadas/min). Limite exato de endereços sem chave (entre 2 e 4) não medido.
+- Com chave Demo: token sozinho → 200; 2 → 200 (2 com preço); 5 → 200 (4 com preço); 25 → 200 (21 com preço); 76 → 200 (67 com preço, em **uma** requisição). Um dos tokens (#3) não tem preço na CoinGecko, o que é esperado.
+- Chaves da resposta vêm com a mesma caixa do endereço enviado.
+- Conclusão: a falha era o acesso sem chave. O lote de 100 funciona com chave Demo. O aviso do portfólio agora sugere configurar `COINGECKO_API_KEY` quando não há chave.
+
+Próximo passo do teste: colocar a chave em `backend/.env` (`COINGECKO_API_KEY=...`, arquivo fora do Git), reiniciar o backend e repetir o teste da rota `/portfolio` nas duas carteiras. Esperado na carteira de 76 tokens: `tokensPriced` próximo de 67 (varia com preço/valor), `warnings` vazio e `valueUsd` maior que o do SOL sozinho se os tokens tiverem valor.
+Resultado final: _a preencher._
 
 ## Problemas conhecidos
 - Provedor de IA em aberto (D7); agente em espera por decisão do usuário.
 - Respostas de `/balances` podem ter centenas de KB em endereços muito povoados (a `/portfolio` não devolve a lista de tokens sem preço, só contagens).
-- Limites do RPC público e da CoinGecko sem chave podem causar 429 em uso intenso.
+- Sem `COINGECKO_API_KEY` o portfólio de tokens não funciona de forma confiável (ver diagnóstico). Limites do RPC público também podem causar 429 em uso intenso.
 - Deploy na Vercel configurado, mas nunca executado.
 
 ## Variáveis de ambiente necessárias
@@ -85,10 +104,10 @@ Frontend: `VITE_API_URL`.
 Windows + PowerShell; Node.js v26.14.0; projeto em `Desktop\Blynt AI\blynt-ia-bootstrap` (caminho com espaço: usar aspas no `cd`). Scripts do PowerShell liberados com `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
 
 ## Última tarefa concluída
-Tarefa 04 — Consulta de carteiras Solana.
+Tarefa 05 — Análise de portfólio.
 
 ## Próxima tarefa exata
-Primeiro: teste real do portfólio (seção acima). Depois, Tarefa 06 — Detecção de riscos baseada em regras (quedas, volatilidade, concentração, volume), usando `buildPortfolio` e os dados de mercado, sem IA e com indicador, valor, período e critério em cada alerta.
+Tarefa 06 — Detecção de riscos baseada em regras (quedas, volatilidade, concentração, volume), usando `buildPortfolio` e os dados de mercado, sem IA e com indicador, valor, período e critério em cada alerta.
 
 ## Instruções para continuar
 1. Ler este arquivo; consultar `ARCHITECTURE.md` só se necessário.

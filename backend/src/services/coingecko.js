@@ -5,11 +5,13 @@ const CACHE_TTL_MS = 60 * 1000;
 const cache = new Map();
 
 export class CoinGeckoError extends Error {
-  constructor(message, { status = 502, code = 'UPSTREAM_ERROR' } = {}) {
+  constructor(message, { status = 502, code = 'UPSTREAM_ERROR', upstreamStatus = null, detail = '' } = {}) {
     super(message);
     this.name = 'CoinGeckoError';
     this.status = status; // status HTTP que o nosso backend deve devolver
     this.code = code;
+    this.upstreamStatus = upstreamStatus; // status HTTP recebido da CoinGecko (diagnóstico)
+    this.detail = detail; // trecho do corpo da resposta de erro da CoinGecko (diagnóstico)
   }
 }
 
@@ -38,7 +40,17 @@ async function request(path, params = {}) {
       });
     }
     if (!res.ok) {
-      throw new CoinGeckoError(`CoinGecko respondeu com erro ${res.status}.`, { code: 'UPSTREAM_STATUS' });
+      let detail = '';
+      try {
+        detail = (await res.text()).slice(0, 300);
+      } catch {
+        // corpo ilegível: segue sem detalhe
+      }
+      throw new CoinGeckoError(`CoinGecko respondeu com erro ${res.status}.`, {
+        code: 'UPSTREAM_STATUS',
+        upstreamStatus: res.status,
+        detail,
+      });
     }
     return await res.json();
   } catch (err) {
@@ -132,7 +144,8 @@ export async function getSolanaTokenPrices(mints, batchSize = 100) {
         cache.set(key, { at: Date.now(), value: data });
       } catch (err) {
         if (!(err instanceof CoinGeckoError)) throw err;
-        errors.push(err.code);
+        console.warn(`[coingecko] lote de ${batch.length} tokens falhou: ${err.code} ${err.upstreamStatus ?? ''} ${err.detail}`.trim());
+        errors.push(err.upstreamStatus ? `${err.code} HTTP ${err.upstreamStatus}` : err.code);
         continue;
       }
     }
