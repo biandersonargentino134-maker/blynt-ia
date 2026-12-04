@@ -3,9 +3,9 @@
 **Atualizado em:** 2026-12-03
 
 ## Fase atual
-Dia 8 — Tarefa 09: refinamento da interface (sem IA) CONCLUÍDA. Testada com API simulada e no PC do usuário (relatado como "deu certo", sem detalhar cada item). Tarefas 01 a 09 concluídas.
+Dia 8 — Agente de IA, Parte 1 (camada do provedor Gemini no backend). CONCLUÍDA: testada com a API simulada e com a API real do Gemini (04/12/2026). Tarefas 01 a 09 concluídas.
 
-Plano combinado com o usuário: após a Tarefa 09, implementar o agente de IA (módulo 04) em partes, com commits separados. O provedor de IA ainda precisa ser escolhido antes de começar.
+Plano do agente (commits separados): Parte 1 provedor; Parte 2 ferramentas; Parte 3 rota do agente; Parte 4 interface do chat. Repositório do usuário (github.com/biandersonargentino134-maker/blynt-ia) acessível em leitura: último commit visto era o da Tarefa 09, sem `.env` versionado.
 
 ## Funcionalidades implementadas
 - Frontend (Tarefa 07):
@@ -21,7 +21,8 @@ Plano combinado com o usuário: após a Tarefa 09, implementar o agente de IA (m
     - Histórico (até 200 itens), configurações e estado anterior ficam no `localStorage` do navegador. Selo "Monitor ativo" no cabeçalho.
     - Limitações: só verifica enquanto uma aba do Blynt IA está aberta; histórico não é compartilhado entre navegadores/dispositivos; não envia e-mail/push; mudança de valor sem mudança de severidade não gera evento.
   - **Refinamentos (Tarefa 09)**: gráfico de rosca com a distribuição da carteira (6 maiores posições + "Outros", legenda com valor e %, destaque ao passar o mouse); barras de variação 24h e 7d na página Mercado (verde/vermelho, sempre com o número); botão "Copiar endereço" na Carteira; mais tokens reconhecidos com símbolo/nome (mSOL, JitoSOL, WIF, PYTH, JTO, RAY, ORCA). Gráficos em SVG próprio, sem dependência nova; cores categóricas validadas por script contra o fundo escuro (CVD ΔE ≥ 11).
-  - Agente continua como placeholder.
+  - **IA (Parte 1)**: `backend/src/services/ai/` (interface de provedor, `gemini.js`, fábrica `getAiProvider()`), `config/ai.js` e `routes/ai.js`. Rotas: `GET /api/ai/status` (provedor, modelo e se há chave; nunca mostra a chave) e `POST /api/ai/ping` (texto fixo, intervalo mínimo de 5 s, devolve resposta, latência e uso de tokens). Variáveis: `GEMINI_API_KEY` (ou `AI_API_KEY`), `GEMINI_MODEL` (padrão `gemini-3.5-flash-lite`), `AI_PROVIDER` (padrão `gemini`). Erros mapeados: sem chave (503), limite (429), chave/região (AI_AUTH), modelo inexistente, timeout 30 s, rede, bloqueio e resposta vazia.
+  - Agente (chat) continua como placeholder; ainda não usa a IA.
 - Backend:
   - `GET /api/health`.
   - `GET /api/market/prices?ids=...` (CoinGecko `/coins/markets`; cache 60 s).
@@ -130,6 +131,7 @@ backend/api/index.js  backend/vercel.json  frontend/vercel.json  docs/DEPLOY.md
 - CoinGecko `/simple/token_price/solana`: validada com chave Demo, direto e pela rota `/portfolio` (2026-12-03). Sem chave: 1 endereço funciona, 5 ou mais retornam 400 e há limite de ~5 chamadas/min (429). **Chave Demo é necessária para o portfólio.**
 
 ## Testes realizados
+- IA Parte 1: backend `npm test` 50/50 (10 novos em `test/ai.test.js`, com o Gemini simulado: chave no cabeçalho e fora da URL, modelo configurável, mapeamento de erros, ping e cooldown). Chamada real ao Gemini confirmada depois pelo usuário. O formato de requisição `generateContent` e o nome do modelo foram baseados na documentação lida em 04/12/2026, que descreve também uma Interactions API mais nova; se a chamada real falhar, o primeiro suspeito é o formato ou o modelo.
 - Tarefa 09: backend `npm test` 40/40; `npm run build` OK; Chrome headless com API simulada: 8 barras em cada gráfico de variação, rosca com 7 itens na legenda, copiar endereço (conteúdo da área de transferência conferido), sem rolagem horizontal em 390 px, sem erro de JS (apenas um 404 de recurso, provavelmente favicon, não investigado). NÃO testado: dados reais; os mints dos tokens novos foram escritos de memória e precisam ser conferidos no Solscan.
 - Frontend (Tarefa 08): `npm test` 9/9 (alertDiff). Fluxo em Chrome headless com API interceptada: histórico vazio → primeira verificação (2 BASELINE) → mudanças geram Agravou, Novo alerta e Resolvido → falha de API não altera o histórico nem gera "Resolvido" falso → severidade mínima filtra → monitor automático dispara nova verificação após 5 min simulados e mostra o selo → recarregar mantém histórico/configurações sem repetir BASELINE → limpar histórico → sem rolagem horizontal em 390 px. Sem erros de JS. NÃO testado: notificações do navegador (permissão real) e eventos com mudanças reais de mercado.
 - Frontend (Tarefa 07): `npm run build` OK; verificado em Chrome headless com servidor de API simulado (dados baseados nos testes reais): Mercado, Carteira (15 → 25 linhas ao expandir), Riscos, navegação entre Carteira e Riscos, endereço inválido, Phantom ausente (mensagem) e Phantom simulada (endereço preenchido), erro 429, backend fora do ar (e badge "API offline"), carteira vazia, sem rolagem horizontal em 390 px. Corrigido durante a verificação: texto do indicador invadindo a coluna do valor nos cartões de alerta.
@@ -192,6 +194,19 @@ Calibração dos limiares (decisão pendente do usuário):
 O usuário rodou backend e frontend reais e confirmou que tudo funcionou perfeitamente. Não foram enviados detalhes por tela; em especial, não foi informado se o botão da Phantom foi testado com a extensão real (só foi testado com Phantom simulada pelo Claude).
 Pendente opcional: confirmar a Phantom real; layout em celular real.
 
+## Teste real da IA Parte 1 — CONCLUÍDO
+Pré-requisito: `backend/.env` com `GEMINI_API_KEY=...` (reiniciar o backend depois de editar). PowerShell:
+```
+cd backend; npm run dev
+# em outro terminal:
+Invoke-RestMethod http://localhost:3001/api/ai/status
+Invoke-RestMethod -Method Post http://localhost:3001/api/ai/ping
+```
+- [ ] `status` mostra `configured: True`.
+- [ ] `ping` devolve `ok: True` com uma resposta curta em português, `latencyMs` e `usage`.
+- [ ] Se falhar: anotar o `code` (AI_AUTH, AI_MODEL_NOT_FOUND, AI_RATE_LIMIT...) e colar aqui sem a chave.
+Resultado (04/12/2026): `status` com `configured: True`; `ping` com `ok: true`, modelo `gemini-3.5-flash-lite`, latência 6278 ms, 33 tokens de entrada e 11 de saída, `finishReason: STOP`, resposta em português. Confirma que o formato `generateContent` e o modelo padrão funcionam com a chave do usuário. Latência de ~6 s para uma resposta curta: considerar nas próximas partes (loop de ferramentas faz várias chamadas).
+
 ## Teste real da Tarefa 09 — CONCLUÍDO (resultado geral informado pelo usuário)
 PowerShell: backend (`cd backend; npm run dev`) e frontend (`cd frontend; npm run dev`), abrir http://localhost:5173.
 - [ ] Mercado: dois gráficos de barras (24h e 7d) coerentes com a tabela.
@@ -227,7 +242,7 @@ Windows + PowerShell; Node.js v26.14.0; projeto em `Desktop\Blynt AI\blynt-ia-bo
 Tarefa 07 — Interface do frontend (Mercado, Carteira, Riscos). 
 
 ## Próxima tarefa exata
-Com o provedor de IA escolhido pelo usuário, iniciar o agente de IA em partes (primeira parte a definir com o usuário). Opções: (a) refinamentos da interface (nomes/símbolos de tokens, gráficos), (b) deploy (arquivos já prontos em `docs/DEPLOY.md`), (c) agente de IA, somente mediante instrução específica e depois de escolher o provedor. Decisão pendente herdada da Tarefa 06: calibração do HHI (alerta duplicado com a concentração; hoje mantido como está).
+Parte 2 do agente: ferramentas (preços, carteira, riscos) com validação de argumentos, ainda sem chat. Opções: (a) refinamentos da interface (nomes/símbolos de tokens, gráficos), (b) deploy (arquivos já prontos em `docs/DEPLOY.md`), (c) agente de IA, somente mediante instrução específica e depois de escolher o provedor. Decisão pendente herdada da Tarefa 06: calibração do HHI (alerta duplicado com a concentração; hoje mantido como está).
 
 ## Instruções para continuar
 1. Ler este arquivo; consultar `ARCHITECTURE.md` só se necessário.

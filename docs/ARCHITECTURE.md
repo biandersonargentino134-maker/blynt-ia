@@ -79,7 +79,7 @@ Serviços, ferramentas do agente e componentes serão criados nas tarefas dos m�
 | D4 | Tailwind CSS v4 via plugin do Vite | Sem arquivo de config extra |
 | D5 | Backend Express com ESM (`"type": "module"`) | Padrão moderno, consistência com o frontend |
 | D6 | Carteira em modo leitura | Segurança e escopo |
-| D7 | Provedor de IA **em aberto** | Avaliar custo e suporte a tool use antes de decidir |
+| D7 | Provedor de IA: **Gemini (plano gratuito do Google AI Studio)**, decidido pelo usuário em 04/12/2026; mantido atrás de uma interface própria | Custo zero para o hackathon; troca futura de provedor sem refazer módulos (D22) |
 | D8 | Supabase só quando necessário | Evitar complexidade prematura |
 | D11 | Cache em memória de 60 s e chave Demo opcional na CoinGecko | Respeitar limites de taxa; funcionar sem chave em desenvolvimento |
 | D12 | Camada de IA adiada e desacoplada: módulos 01–03 expõem funções/rotas que retornam dados estruturados e não dependem de nenhum provedor | O agente futuro as usará como ferramentas por uma interface própria de provedor, sem refazer os módulos |
@@ -92,5 +92,6 @@ Serviços, ferramentas do agente e componentes serão criados nas tarefas dos m�
 | D19 | Phantom somente leitura: `connect()` para obter a chave pública, sem `signTransaction`/`signMessage`; endereço manual como alternativa | Segurança e escopo do hackathon |
 | D20 | Alertas monitorados no frontend (localStorage), sem persistência no servidor | Backend segue sem estado (compatível com serverless na Vercel) e sem banco; limitação: só roda com a aba aberta. Evolução possível: Supabase + tarefa agendada |
 | D21 | Alertas geram evento só em mudança de severidade (novo, agravou, melhorou, resolvido); falha de API preserva o estado anterior | Evitar ruído e falsos "resolvidos" |
+| D22 | Camada de IA em `backend/src/services/ai/`: interface `{ name, model, isConfigured(), generate({ system, messages, maxOutputTokens }) }`, fábrica `getAiProvider()` por `AI_PROVIDER`; chave só no backend (cabeçalho `x-goog-api-key`, nunca na URL, nunca em erros/respostas); rota de teste `/api/ai/ping` com texto fixo e intervalo mínimo de 5 s | Proteger a cota gratuita e a chave; novos provedores = um arquivo + registro na fábrica |
 | D9 | `react-router-dom` para rotas do frontend | Um módulo por rota; biblioteca padrão e oficial do ecossistema React |
 | D10 | Tema via tokens `@theme` do Tailwind v4 (`bg`, `surface`, `line`, `neon`, `muted`) | Consistência visual sem config extra |

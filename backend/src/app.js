@@ -3,8 +3,10 @@ import cors from 'cors';
 import healthRouter from './routes/health.js';
 import marketRouter from './routes/market.js';
 import walletRouter from './routes/wallet.js';
+import aiRouter from './routes/ai.js';
 import { CoinGeckoError } from './services/coingecko.js';
 import { SolanaError } from './services/solana.js';
+import { AIError } from './services/ai/errors.js';
 
 const app = express();
 
@@ -14,6 +16,7 @@ app.use(express.json());
 app.use('/api/health', healthRouter);
 app.use('/api/market', marketRouter);
 app.use('/api/wallet', walletRouter);
+app.use('/api/ai', aiRouter);
 
 app.use((req, res) => {
   res.status(404).json({ error: 'Rota não encontrada' });
@@ -22,7 +25,7 @@ app.use((req, res) => {
 // Tratamento centralizado de erros
 // eslint-disable-next-line no-unused-vars
 app.use((err, req, res, next) => {
-  if (err instanceof CoinGeckoError || err instanceof SolanaError) {
+  if (err instanceof CoinGeckoError || err instanceof SolanaError || err instanceof AIError) {
     return res.status(err.status).json({ error: err.message, code: err.code });
   }
   console.error(err);
