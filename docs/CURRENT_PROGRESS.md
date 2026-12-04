@@ -3,9 +3,9 @@
 **Atualizado em:** 2026-12-03
 
 ## Fase atual
-Dia 8 — Agente de IA, Parte 1 (camada do provedor Gemini no backend). CONCLUÍDA: testada com a API simulada e com a API real do Gemini (04/12/2026). Tarefas 01 a 09 concluídas.
+Dia 8 — Agente de IA, Parte 2 (ferramentas do agente). CONCLUÍDA: testada com serviços simulados e com dados reais (04/12/2026). Tarefas 01 a 09 e Partes 1 e 2 da IA concluídas (push no GitHub feito; uma chave foi bloqueada pelo GitHub Push Protection no `.env.example`, corrigida com `commit --amend` antes de ser publicada).
 
-Plano do agente (commits separados): Parte 1 provedor; Parte 2 ferramentas; Parte 3 rota do agente; Parte 4 interface do chat. Repositório do usuário (github.com/biandersonargentino134-maker/blynt-ia) acessível em leitura: último commit visto era o da Tarefa 09, sem `.env` versionado.
+Plano do agente (commits separados): Parte 1 provedor (concluída); Parte 2 ferramentas (concluída); Parte 3 rota do agente com loop de ferramentas; Parte 4 interface do chat.
 
 ## Funcionalidades implementadas
 - Frontend (Tarefa 07):
@@ -22,7 +22,8 @@ Plano do agente (commits separados): Parte 1 provedor; Parte 2 ferramentas; Part
     - Limitações: só verifica enquanto uma aba do Blynt IA está aberta; histórico não é compartilhado entre navegadores/dispositivos; não envia e-mail/push; mudança de valor sem mudança de severidade não gera evento.
   - **Refinamentos (Tarefa 09)**: gráfico de rosca com a distribuição da carteira (6 maiores posições + "Outros", legenda com valor e %, destaque ao passar o mouse); barras de variação 24h e 7d na página Mercado (verde/vermelho, sempre com o número); botão "Copiar endereço" na Carteira; mais tokens reconhecidos com símbolo/nome (mSOL, JitoSOL, WIF, PYTH, JTO, RAY, ORCA). Gráficos em SVG próprio, sem dependência nova; cores categóricas validadas por script contra o fundo escuro (CVD ΔE ≥ 11).
   - **IA (Parte 1)**: `backend/src/services/ai/` (interface de provedor, `gemini.js`, fábrica `getAiProvider()`), `config/ai.js` e `routes/ai.js`. Rotas: `GET /api/ai/status` (provedor, modelo e se há chave; nunca mostra a chave) e `POST /api/ai/ping` (texto fixo, intervalo mínimo de 5 s, devolve resposta, latência e uso de tokens). Variáveis: `GEMINI_API_KEY` (ou `AI_API_KEY`), `GEMINI_MODEL` (padrão `gemini-3.5-flash-lite`), `AI_PROVIDER` (padrão `gemini`). Erros mapeados: sem chave (503), limite (429), chave/região (AI_AUTH), modelo inexistente, timeout 30 s, rede, bloqueio e resposta vazia.
-  - Agente (chat) continua como placeholder; ainda não usa a IA.
+  - **IA (Parte 2)**: `services/agent/tools.js` e `validation.js`. Ferramentas: `get_market_prices`, `get_market_risks`, `get_wallet_portfolio`, `get_wallet_risks`. Validam argumentos (IDs da CoinGecko, endereço Solana), reutilizam os serviços existentes e devolvem saída enxuta; erros viram `{ok:false,error:{code,message}}` sem lançar e sem vazar detalhes internos. Rotas de teste sem IA: `GET /api/ai/tools` e `POST /api/ai/tools/:name`.
+  - Agente (chat) continua como placeholder; as ferramentas ainda não são chamadas pelo modelo.
 - Backend:
   - `GET /api/health`.
   - `GET /api/market/prices?ids=...` (CoinGecko `/coins/markets`; cache 60 s).
@@ -131,6 +132,7 @@ backend/api/index.js  backend/vercel.json  frontend/vercel.json  docs/DEPLOY.md
 - CoinGecko `/simple/token_price/solana`: validada com chave Demo, direto e pela rota `/portfolio` (2026-12-03). Sem chave: 1 endereço funciona, 5 ou mais retornam 400 e há limite de ~5 chamadas/min (429). **Chave Demo é necessária para o portfólio.**
 
 ## Testes realizados
+- IA Parte 2: backend `npm test` 59/59 (9 novos em `test/agentTools.test.js`: declarações, validação, compactação, erros, rotas). Testado depois com dados reais pelo usuário (ver teste real abaixo).
 - IA Parte 1: backend `npm test` 50/50 (10 novos em `test/ai.test.js`, com o Gemini simulado: chave no cabeçalho e fora da URL, modelo configurável, mapeamento de erros, ping e cooldown). Chamada real ao Gemini confirmada depois pelo usuário. O formato de requisição `generateContent` e o nome do modelo foram baseados na documentação lida em 04/12/2026, que descreve também uma Interactions API mais nova; se a chamada real falhar, o primeiro suspeito é o formato ou o modelo.
 - Tarefa 09: backend `npm test` 40/40; `npm run build` OK; Chrome headless com API simulada: 8 barras em cada gráfico de variação, rosca com 7 itens na legenda, copiar endereço (conteúdo da área de transferência conferido), sem rolagem horizontal em 390 px, sem erro de JS (apenas um 404 de recurso, provavelmente favicon, não investigado). NÃO testado: dados reais; os mints dos tokens novos foram escritos de memória e precisam ser conferidos no Solscan.
 - Frontend (Tarefa 08): `npm test` 9/9 (alertDiff). Fluxo em Chrome headless com API interceptada: histórico vazio → primeira verificação (2 BASELINE) → mudanças geram Agravou, Novo alerta e Resolvido → falha de API não altera o histórico nem gera "Resolvido" falso → severidade mínima filtra → monitor automático dispara nova verificação após 5 min simulados e mostra o selo → recarregar mantém histórico/configurações sem repetir BASELINE → limpar histórico → sem rolagem horizontal em 390 px. Sem erros de JS. NÃO testado: notificações do navegador (permissão real) e eventos com mudanças reais de mercado.
@@ -194,6 +196,19 @@ Calibração dos limiares (decisão pendente do usuário):
 O usuário rodou backend e frontend reais e confirmou que tudo funcionou perfeitamente. Não foram enviados detalhes por tela; em especial, não foi informado se o botão da Phantom foi testado com a extensão real (só foi testado com Phantom simulada pelo Claude).
 Pendente opcional: confirmar a Phantom real; layout em celular real.
 
+## Teste real da IA Parte 2 — CONCLUÍDO
+Backend ligado (`cd backend; npm run dev`), PowerShell:
+```
+Invoke-RestMethod http://localhost:3001/api/ai/tools | ConvertTo-Json -Depth 6
+Invoke-RestMethod -Method Post http://localhost:3001/api/ai/tools/get_market_prices -ContentType "application/json" -Body '{"ids":["bitcoin","solana"]}' | ConvertTo-Json -Depth 6
+Invoke-RestMethod -Method Post http://localhost:3001/api/ai/tools/get_wallet_risks -ContentType "application/json" -Body '{"address":"SEU_ENDERECO_PUBLICO"}' | ConvertTo-Json -Depth 6
+```
+- [ ] Lista com 4 ferramentas.
+- [ ] `get_market_prices` devolve `ok: true` com preços reais de bitcoin e solana.
+- [ ] `get_wallet_risks` com um endereço real devolve `ok: true` com resumo e alertas.
+- [ ] Endereço inválido (ex.: `{"address":"abc"}`) dá erro 400 com `INVALID_ARGS` (no PowerShell aparece como erro vermelho).
+Resultado (04/12/2026): lista com 4 ferramentas OK. `get_market_prices` (bitcoin e solana) devolveu `ok: true` com preços, variações, volume e market cap reais da CoinGecko. `get_wallet_risks` com endereço real devolveu `ok: true`, mas a carteira testada estava vazia (valor 0, sem ativos), então **alertas de carteira reais não foram exercitados por esta rota** (já cobertos pelo teste de riscos da Tarefa 06). Endereço inválido/placeholder devolveu `INVALID_ARGS` como esperado. Um erro "conexão subjacente fechada" apareceu uma vez no PowerShell 5 (conexão reaproveitada) e não se repetiu; não era erro do backend.
+
 ## Teste real da IA Parte 1 — CONCLUÍDO
 Pré-requisito: `backend/.env` com `GEMINI_API_KEY=...` (reiniciar o backend depois de editar). PowerShell:
 ```
@@ -242,7 +257,7 @@ Windows + PowerShell; Node.js v26.14.0; projeto em `Desktop\Blynt AI\blynt-ia-bo
 Tarefa 07 — Interface do frontend (Mercado, Carteira, Riscos). 
 
 ## Próxima tarefa exata
-Parte 2 do agente: ferramentas (preços, carteira, riscos) com validação de argumentos, ainda sem chat. Opções: (a) refinamentos da interface (nomes/símbolos de tokens, gráficos), (b) deploy (arquivos já prontos em `docs/DEPLOY.md`), (c) agente de IA, somente mediante instrução específica e depois de escolher o provedor. Decisão pendente herdada da Tarefa 06: calibração do HHI (alerta duplicado com a concentração; hoje mantido como está).
+Parte 3 do agente: rota do agente (loop de ferramentas com limites de passos e tokens), ainda sem interface. Decisão pendente herdada da Tarefa 06: calibração do HHI (alerta duplicado com a concentração; hoje mantido como está). Deploy na Vercel continua adiado (`docs/DEPLOY.md`).
 
 ## Instruções para continuar
 1. Ler este arquivo; consultar `ARCHITECTURE.md` só se necessário.

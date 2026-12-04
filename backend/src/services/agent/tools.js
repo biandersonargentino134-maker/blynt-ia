@@ -1,0 +1,120 @@
+import { getMarkets, CoinGeckoError } from '../coingecko.js';
+import { getPortfolio } from '../portfolio.js';
+import { getMarketRisks, getWalletRisks } from '../risk.js';
+import { SolanaError } from '../solana.js';
+import { parseAssetIds, parseAddress, ToolArgError } from './validation.js';
+
+const MAX_POSITIONS = 10;
+const MAX_ALERTS = 30;
+
+const IDS_PARAM = {
+  type: 'array',
+  items: { type: 'string' },
+  description: 'IDs da CoinGecko (ex.: ["bitcoin","solana"]). Se omitido, usa os 8 ativos padrão do Blynt IA.',
+};
+const ADDRESS_PARAM = { type: 'string', description: 'Endereço público (somente leitura) de uma carteira Solana.' };
+
+// Reduz alertas ao essencial para economizar tokens do modelo.
+function compactAlerts(alerts) {
+  return alerts.slice(0, MAX_ALERTS).map((a) => ({
+    id: a.id, severity: a.severity, title: a.title, description: a.description, subject: a.subject,
+    indicator: a.indicator, value: a.value, unit: a.unit, threshold: a.threshold, period: a.period, criterion: a.criterion,
+  }));
+}
+
+function compactRisks(risks) {
+  return {
+    fetchedAt: risks.fetchedAt,
+    summary: risks.summary,
+    alerts: compactAlerts(risks.alerts),
+    alertsOmitted: Math.max(0, risks.alerts.length - MAX_ALERTS),
+    coverage: risks.coverage,
+    warnings: risks.warnings ?? [],
+    notFound: risks.notFound ?? [],
+    disclaimer: risks.disclaimer,
+  };
+}
+
+// Cada ferramenta: declaração neutra (nome, descrição, parâmetros) + execução com argumentos validados.
+// `deps` permite trocar os serviços nos testes.
+export function createTools(deps = {}) {
+  const svc = { getMarkets, getPortfolio, getMarketRisks, getWalletRisks, ...deps };
+  return [
+    {
+      name: 'get_market_prices',
+      description: 'Preço em USD, variação em 24h e 7 dias, volume e market cap de criptoativos (dados da CoinGecko).',
+      parameters: { type: 'object', properties: { ids: IDS_PARAM } },
+      async execute(args) {
+        const ids = parseAssetIds(args.ids);
+        const { assets, notFound, fetchedAt } = await svc.getMarkets(ids);
+        return {
+          fetchedAt, notFound,
+          assets: assets.map((a) => ({
+            id: a.id, symbol: a.symbol, name: a.name, marketCapRank: a.marketCapRank, priceUsd: a.priceUsd,
+            change24hPct: a.change24hPct, change7dPct: a.change7dPct, volume24hUsd: a.volume24hUsd, marketCapUsd: a.marketCapUsd,
+          })),
+        };
+      },
+    },
+    {
+      name: 'get_market_risks',
+      description: 'Alertas de risco de mercado calculados por regras (queda de preço, volatilidade, giro de volume) para criptoativos. Cada alerta traz indicador, valor, limiar, período e critério.',
+      parameters: { type: 'object', properties: { ids: IDS_PARAM } },
+      async execute(args) {
+        return compactRisks(await svc.getMarketRisks(parseAssetIds(args.ids)));
+      },
+    },
+    {
+      name: 'get_wallet_portfolio',
+      description: 'Portfólio de uma carteira Solana: valor total em USD, variação 24h, concentração e as maiores posições (SOL e tokens SPL com preço na CoinGecko).',
+      parameters: { type: 'object', properties: { address: ADDRESS_PARAM }, required: ['address'] },
+      async execute(args) {
+        const address = parseAddress(args.address);
+        const p = await svc.getPortfolio(address);
+        return {
+          address: p.address, fetchedAt: p.fetchedAt, totals: p.totals, concentration: p.concentration,
+          positions: p.positions.slice(0, MAX_POSITIONS).map((x) => ({
+            type: x.type, symbol: x.symbol, name: x.name, mint: x.mint, amount: x.amount, priceUsd: x.priceUsd,
+            change24hPct: x.change24hPct, valueUsd: x.valueUsd, sharePct: x.sharePct,
+          })),
+          positionsOmitted: Math.max(0, p.positions.length - MAX_POSITIONS),
+          warnings: p.warnings,
+        };
+      },
+    },
+    {
+      name: 'get_wallet_risks',
+      description: 'Alertas de risco de uma carteira Solana calculados por regras (concentração, HHI, quedas, baixa liquidez). Cada alerta traz indicador, valor, limiar, período e critério.',
+      parameters: { type: 'object', properties: { address: ADDRESS_PARAM }, required: ['address'] },
+      async execute(args) {
+        const address = parseAddress(args.address);
+        const r = await svc.getWalletRisks(address);
+        return { address: r.address, portfolio: r.portfolio, ...compactRisks(r) };
+      },
+    },
+  ];
+}
+
+const defaultTools = createTools();
+
+export function listToolDeclarations(tools = defaultTools) {
+  return tools.map(({ name, description, parameters }) => ({ name, description, parameters }));
+}
+
+// Nunca lança: devolve { ok, data } ou { ok: false, error: { code, message } } para o modelo poder explicar a limitação.
+export async function executeTool(name, args, tools = defaultTools) {
+  const tool = tools.find((t) => t.name === name);
+  if (!tool) return { ok: false, error: { code: 'TOOL_NOT_FOUND', message: `Ferramenta desconhecida: ${String(name).slice(0, 60)}.` } };
+  if (args === undefined || args === null) args = {};
+  if (typeof args !== 'object' || Array.isArray(args)) {
+    return { ok: false, error: { code: 'INVALID_ARGS', message: 'Os argumentos devem ser um objeto.' } };
+  }
+  try {
+    return { ok: true, data: await tool.execute(args) };
+  } catch (err) {
+    if (err instanceof ToolArgError) return { ok: false, error: { code: 'INVALID_ARGS', message: err.message } };
+    if (err instanceof CoinGeckoError || err instanceof SolanaError) return { ok: false, error: { code: err.code, message: err.message } };
+    console.error(`[agent-tool:${name}]`, err);
+    return { ok: false, error: { code: 'TOOL_FAILED', message: 'Falha inesperada ao executar a ferramenta.' } };
+  }
+}

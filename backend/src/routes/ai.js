@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { getAiProvider, AIError } from '../services/ai/index.js';
+import { listToolDeclarations, executeTool } from '../services/agent/tools.js';
 
 const router = Router();
 const PING_COOLDOWN_MS = 5000;
@@ -38,6 +39,18 @@ router.post('/ping', async (req, res, next) => {
   } catch (err) {
     next(err);
   }
+});
+
+// Lista as ferramentas que o agente poderá chamar (sem usar a IA).
+router.get('/tools', (req, res) => {
+  res.json({ tools: listToolDeclarations() });
+});
+
+// Executa uma ferramenta diretamente, para teste (sem IA, não gasta a cota do Gemini).
+router.post('/tools/:name', async (req, res) => {
+  const result = await executeTool(req.params.name, req.body);
+  const status = result.ok ? 200 : result.error.code === 'TOOL_NOT_FOUND' ? 404 : result.error.code === 'INVALID_ARGS' ? 400 : 502;
+  res.status(status).json(result);
 });
 
 export default router;

@@ -48,7 +48,7 @@ Provedor de IA mantido em aberto. O agente (módulo 04) fica em espera até inst
 7. Tarefa 09 — Refinamento da interface: gráficos, copiar endereço, mais tokens reconhecidos (concluída).
 8. Agente de IA (módulo 04), em partes e commits separados. Provedor: Gemini.
    - Parte 1 — Camada de provedor de IA no backend + `/api/ai/status` e `/api/ai/ping` (concluída).
-   - Parte 2 — Ferramentas do agente (preços, carteira, riscos) com função de execução e validação de argumentos.
+   - Parte 2 — Ferramentas do agente (preços, carteira, riscos) com função de execução e validação de argumentos (concluída).
    - Parte 3 — Rota do agente (loop de ferramentas, limites de passos e de tokens).
    - Parte 4 — Interface do chat (página Agente).
 5. Depois: interface dos módulos, alertas e, só com instrução, o agente de IA.

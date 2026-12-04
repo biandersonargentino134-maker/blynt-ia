@@ -1,0 +1,100 @@
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import app from '../src/app.js';
+import { createTools, listToolDeclarations, executeTool } from '../src/services/agent/tools.js';
+import { parseAssetIds, parseAddress, ToolArgError } from '../src/services/agent/validation.js';
+import { CoinGeckoError } from '../src/services/coingecko.js';
+import { DEFAULT_ASSET_IDS } from '../src/config/assets.js';
+
+const server = app.listen(0);
+const base = `http://127.0.0.1:${server.address().port}`;
+after(() => server.close());
+
+const ADDR = 'Bq1pvmrs49ks4DTy7ts5HDGoALaGhC81upSyZ9YttMLu';
+const alert = (i) => ({ id: `a${i}`, severity: 'high', title: 't', description: 'd', subject: {}, indicator: 'i', value: 1, unit: '%', threshold: 1, period: '24h', criterion: 'c', extra: 'x' });
+const fakes = {
+  getMarkets: async (ids) => ({ assets: [{ id: ids[0], symbol: 'btc', name: 'Bitcoin', marketCapRank: 1, priceUsd: 1, change24hPct: 2, change7dPct: 3, volume24hUsd: 4, marketCapUsd: 5, image: 'x.png' }], notFound: ['zzz'], fetchedAt: 'T' }),
+  getMarketRisks: async () => ({ fetchedAt: 'T', notFound: [], summary: { level: 'high' }, alerts: Array.from({ length: 35 }, (_, i) => alert(i)), coverage: {}, rules: { big: 1 }, disclaimer: 'd' }),
+  getPortfolio: async (address) => ({ address, fetchedAt: 'T', totals: { valueUsd: 10 }, concentration: { top1Pct: 50 }, warnings: [], positions: Array.from({ length: 12 }, (_, i) => ({ type: 'TOKEN', symbol: `S${i}`, name: null, mint: `m${i}`, amount: 1, priceUsd: 1, change24hPct: 0, valueUsd: 1, sharePct: 1, volume24hUsd: 9, marketCapUsd: 9 })) }),
+  getWalletRisks: async (address) => ({ address, fetchedAt: 'T', portfolio: { valueUsd: 10 }, summary: { level: 'none' }, alerts: [], coverage: {}, rules: {}, disclaimer: 'd', warnings: ['w'] }),
+};
+const tools = createTools(fakes);
+
+test('declarações têm nome, descrição e parâmetros; 4 ferramentas', () => {
+  const decl = listToolDeclarations(tools);
+  assert.deepEqual(decl.map((d) => d.name), ['get_market_prices', 'get_market_risks', 'get_wallet_portfolio', 'get_wallet_risks']);
+  for (const d of decl) { assert.ok(d.description.length > 20); assert.equal(d.parameters.type, 'object'); assert.equal(d.execute, undefined); }
+  assert.deepEqual(decl[2].parameters.required, ['address']);
+});
+
+test('parseAssetIds: padrão, normalização, lista inválida', () => {
+  assert.equal(parseAssetIds(undefined), DEFAULT_ASSET_IDS);
+  assert.deepEqual(parseAssetIds(['Bitcoin', ' solana ', 'bitcoin']), ['bitcoin', 'solana']);
+  assert.deepEqual(parseAssetIds('bitcoin,solana'), ['bitcoin', 'solana']);
+  assert.throws(() => parseAssetIds(['bit coin!']), ToolArgError);
+  assert.throws(() => parseAssetIds([1]), ToolArgError);
+  assert.throws(() => parseAssetIds(Array.from({ length: 26 }, (_, i) => `a${i}`)), ToolArgError);
+});
+
+test('parseAddress valida endereço Solana', () => {
+  assert.equal(parseAddress(` ${ADDR} `), ADDR);
+  assert.throws(() => parseAddress('abc'), ToolArgError);
+  assert.throws(() => parseAddress(undefined), ToolArgError);
+});
+
+test('get_market_prices devolve só campos úteis (sem image)', async () => {
+  const r = await executeTool('get_market_prices', { ids: ['bitcoin'] }, tools);
+  assert.equal(r.ok, true);
+  assert.equal(r.data.assets[0].id, 'bitcoin');
+  assert.equal(r.data.assets[0].image, undefined);
+  assert.deepEqual(r.data.notFound, ['zzz']);
+});
+
+test('riscos: limita alertas a 30, informa omitidos e remove campos extras', async () => {
+  const r = await executeTool('get_market_risks', {}, tools);
+  assert.equal(r.data.alerts.length, 30);
+  assert.equal(r.data.alertsOmitted, 5);
+  assert.equal(r.data.alerts[0].extra, undefined);
+  assert.equal(r.data.rules, undefined);
+});
+
+test('portfólio: 10 posições, informa omitidas, sem volume/market cap', async () => {
+  const r = await executeTool('get_wallet_portfolio', { address: ADDR }, tools);
+  assert.equal(r.data.positions.length, 10);
+  assert.equal(r.data.positionsOmitted, 2);
+  assert.equal(r.data.positions[0].volume24hUsd, undefined);
+});
+
+test('wallet_risks traz portfolio e warnings', async () => {
+  const r = await executeTool('get_wallet_risks', { address: ADDR }, tools);
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.data.warnings, ['w']);
+  assert.equal(r.data.portfolio.valueUsd, 10);
+});
+
+test('erros: ferramenta desconhecida, argumentos inválidos, falha do upstream, falha inesperada', async () => {
+  assert.equal((await executeTool('nao_existe', {}, tools)).error.code, 'TOOL_NOT_FOUND');
+  assert.equal((await executeTool('get_wallet_risks', { address: 'x' }, tools)).error.code, 'INVALID_ARGS');
+  assert.equal((await executeTool('get_wallet_risks', 'texto', tools)).error.code, 'INVALID_ARGS');
+  assert.equal((await executeTool('get_wallet_risks', [1], tools)).error.code, 'INVALID_ARGS');
+  const up = createTools({ ...fakes, getMarkets: async () => { throw new CoinGeckoError('limite', { status: 429, code: 'RATE_LIMITED' }); } });
+  const r = await executeTool('get_market_prices', {}, up);
+  assert.equal(r.ok, false);
+  assert.equal(r.error.code, 'RATE_LIMITED');
+  const boom = createTools({ ...fakes, getMarkets: async () => { throw new Error('segredo interno'); } });
+  const orig = console.error; console.error = () => {};
+  const r2 = await executeTool('get_market_prices', {}, boom);
+  console.error = orig;
+  assert.equal(r2.error.code, 'TOOL_FAILED');
+  assert.ok(!JSON.stringify(r2).includes('segredo interno'));
+});
+
+test('rotas: GET /api/ai/tools e POST com ferramenta desconhecida / argumento inválido', async () => {
+  const list = await (await fetch(`${base}/api/ai/tools`)).json();
+  assert.equal(list.tools.length, 4);
+  const nf = await fetch(`${base}/api/ai/tools/xyz`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+  assert.equal(nf.status, 404);
+  const bad = await fetch(`${base}/api/ai/tools/get_wallet_risks`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ address: 'abc' }) });
+  assert.equal(bad.status, 400);
+  assert.equal((await bad.json()).error.code, 'INVALID_ARGS');
+});
