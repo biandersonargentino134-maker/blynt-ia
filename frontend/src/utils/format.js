@@ -36,3 +36,8 @@ export function formatTime(iso) {
 
 // Validação básica de formato (o backend faz a validação definitiva).
 export const looksLikeSolanaAddress = (s) => /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(s);
+
+export function formatDateTime(iso) {
+  if (!iso) return '';
+  return new Date(iso).toLocaleString(LOCALE, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+}

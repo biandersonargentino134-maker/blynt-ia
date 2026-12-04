@@ -61,6 +61,11 @@ frontend/src/
   hooks/useAsync.js      # carga assíncrona com cancelamento, erro e reload
   hooks/usePhantom.js    # Phantom somente leitura (apenas chave pública)
   utils/format.js        # formatação pt-BR de USD, porcentagem, quantidades
+  utils/alertDiff.js     # compara verificações de alertas (função pura) e gera eventos
+  utils/monitorStorage.js  # configurações, histórico e snapshots no localStorage
+  context/MonitorContext.jsx  # monitor periódico (setInterval) que consulta as rotas /risks e grava eventos
+  components/MonitorBadge.jsx # selo "Monitor ativo" no cabeçalho
+frontend/test/           # testes unitários (node --test)
   components/            # + ui.jsx (Card, Stat, Loading, ErrorBox...), AddressBar, AlertCard
 ```
 Serviços, ferramentas do agente e componentes serão criados nas tarefas dos módulos.
@@ -85,5 +90,7 @@ Serviços, ferramentas do agente e componentes serão criados nas tarefas dos m�
 | D17 | SOL e wSOL agrupados nas regras de concentração e queda; dado ausente nunca gera alerta | Evitar subestimar concentração e falsos positivos |
 | D18 | Frontend consome só o backend (`services/api.js`); nunca chama CoinGecko/RPC direto e não guarda chaves | Segredos ficam no backend |
 | D19 | Phantom somente leitura: `connect()` para obter a chave pública, sem `signTransaction`/`signMessage`; endereço manual como alternativa | Segurança e escopo do hackathon |
+| D20 | Alertas monitorados no frontend (localStorage), sem persistência no servidor | Backend segue sem estado (compatível com serverless na Vercel) e sem banco; limitação: só roda com a aba aberta. Evolução possível: Supabase + tarefa agendada |
+| D21 | Alertas geram evento só em mudança de severidade (novo, agravou, melhorou, resolvido); falha de API preserva o estado anterior | Evitar ruído e falsos "resolvidos" |
 | D9 | `react-router-dom` para rotas do frontend | Um módulo por rota; biblioteca padrão e oficial do ecossistema React |
 | D10 | Tema via tokens `@theme` do Tailwind v4 (`bg`, `surface`, `line`, `neon`, `muted`) | Consistência visual sem config extra |

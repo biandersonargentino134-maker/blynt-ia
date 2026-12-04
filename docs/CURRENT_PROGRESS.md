@@ -3,9 +3,9 @@
 **Atualizado em:** 2026-12-03
 
 ## Fase atual
-Dia 7 — Tarefa 07: Interface do frontend (Mercado, Carteira, Riscos) **concluída** em 2026-12-03. Verificada com API simulada em navegador headless e **confirmada pelo usuário no PC dele com backend e frontend reais** ("tudo funcionando perfeitamente").
+Dia 8 — Tarefa 08: Alertas inteligentes (módulo 05) CONCLUÍDA. Testes unitários (9/9), fluxo em Chrome headless com API simulada e teste real no PC do usuário (relatado como "deu certo", sem detalhar cada item).
 
-Tarefas concluídas: 01 a 07. **Aguardando sinal do usuário para iniciar a Tarefa 08.**
+Tarefas concluídas: 01 a 08.
 
 ## Funcionalidades implementadas
 - Frontend (Tarefa 07):
@@ -15,7 +15,12 @@ Tarefas concluídas: 01 a 07. **Aguardando sinal do usuário para iniciar a Tare
   - **Riscos** (`/risk`): nível geral, contagem por severidade e cartões de alerta com indicador, valor, período e critério; mostra `warnings`, cobertura e aviso legal.
   - Endereço guardado em `localStorage` (try/catch) e compartilhado entre Carteira e Riscos via `WalletContext`.
   - Estados de carregamento, erro (mensagem do backend, ex.: limite de requisições; "backend fora do ar"), carteira vazia e endereço inválido.
-  - Agente e Alertas continuam como placeholders.
+  - **Alertas** (`/alerts`, Tarefa 08): monitoramento no próprio navegador (sem banco e sem mudança no backend). Reaproveita `/api/market/risks` e `/api/wallet/:address/risks`, compara cada verificação com a anterior e registra eventos: `NEW` (alerta novo), `SEVERITY_UP`/`SEVERITY_DOWN` (agravou/melhorou), `RESOLVED` (sumiu) e `BASELINE` (primeira verificação de uma fonte, sem inundar o histórico).
+    - Configurações: ligar/desligar, intervalo (1, 5 ou 15 min), fontes (Mercado e/ou Minha carteira), severidade mínima registrada (altos; médios e altos; baixos+; todos) e notificações do navegador (opcional).
+    - Falha de API/rede não marca nada como resolvido: o estado anterior é mantido e o erro aparece na tela.
+    - Histórico (até 200 itens), configurações e estado anterior ficam no `localStorage` do navegador. Selo "Monitor ativo" no cabeçalho.
+    - Limitações: só verifica enquanto uma aba do Blynt IA está aberta; histórico não é compartilhado entre navegadores/dispositivos; não envia e-mail/push; mudança de valor sem mudança de severidade não gera evento.
+  - Agente continua como placeholder.
 - Backend:
   - `GET /api/health`.
   - `GET /api/market/prices?ids=...` (CoinGecko `/coins/markets`; cache 60 s).
@@ -43,6 +48,23 @@ Módulos 04 e 05 (agente e alertas) não implementados. Nenhuma IA integrada.
 
 ## Funcionalidades pendentes
 Ver `DEVELOPMENT_PLAN.md` ("Ajuste de plano").
+
+## Arquivos criados (Tarefa 08)
+```
+frontend/src/utils/alertDiff.js  frontend/src/utils/monitorStorage.js
+frontend/src/context/MonitorContext.jsx
+frontend/src/components/MonitorBadge.jsx
+frontend/test/alertDiff.test.js
+```
+
+## Arquivos modificados (Tarefa 08)
+```
+frontend/src/pages/Alerts.jsx  frontend/src/App.jsx  frontend/src/components/Layout.jsx
+frontend/src/config/navigation.js  frontend/src/utils/format.js (formatDateTime)
+frontend/package.json (script test)
+docs/ARCHITECTURE.md  docs/DEVELOPMENT_PLAN.md  docs/CURRENT_PROGRESS.md
+```
+Backend sem alterações. Sem novas dependências.
 
 ## Arquivos criados (Tarefa 07)
 ```
@@ -107,6 +129,7 @@ backend/api/index.js  backend/vercel.json  frontend/vercel.json  docs/DEPLOY.md
 - CoinGecko `/simple/token_price/solana`: validada com chave Demo, direto e pela rota `/portfolio` (2026-12-03). Sem chave: 1 endereço funciona, 5 ou mais retornam 400 e há limite de ~5 chamadas/min (429). **Chave Demo é necessária para o portfólio.**
 
 ## Testes realizados
+- Frontend (Tarefa 08): `npm test` 9/9 (alertDiff). Fluxo em Chrome headless com API interceptada: histórico vazio → primeira verificação (2 BASELINE) → mudanças geram Agravou, Novo alerta e Resolvido → falha de API não altera o histórico nem gera "Resolvido" falso → severidade mínima filtra → monitor automático dispara nova verificação após 5 min simulados e mostra o selo → recarregar mantém histórico/configurações sem repetir BASELINE → limpar histórico → sem rolagem horizontal em 390 px. Sem erros de JS. NÃO testado: notificações do navegador (permissão real) e eventos com mudanças reais de mercado.
 - Frontend (Tarefa 07): `npm run build` OK; verificado em Chrome headless com servidor de API simulado (dados baseados nos testes reais): Mercado, Carteira (15 → 25 linhas ao expandir), Riscos, navegação entre Carteira e Riscos, endereço inválido, Phantom ausente (mensagem) e Phantom simulada (endereço preenchido), erro 429, backend fora do ar (e badge "API offline"), carteira vazia, sem rolagem horizontal em 390 px. Corrigido durante a verificação: texto do indicador invadindo a coluna do valor nos cartões de alerta.
 - `npm test` no backend: 40/40 passando (market, wallet, portfolio, risk), com RPC e CoinGecko simulados.
 - Teste real da CoinGecko (2026-12-02): 200, dados reais, cache, `notFound`. OK.
@@ -167,6 +190,17 @@ Calibração dos limiares (decisão pendente do usuário):
 O usuário rodou backend e frontend reais e confirmou que tudo funcionou perfeitamente. Não foram enviados detalhes por tela; em especial, não foi informado se o botão da Phantom foi testado com a extensão real (só foi testado com Phantom simulada pelo Claude).
 Pendente opcional: confirmar a Phantom real; layout em celular real.
 
+## Teste real dos alertas — CONCLUÍDO (resultado geral informado pelo usuário)
+Como executar (PowerShell): backend ligado (`cd backend; npm run dev`) e frontend (`cd frontend; npm run dev`), abrir http://localhost:5173/alerts.
+Critérios (marcar só após ver o resultado):
+- [ ] "Verificar agora" com um endereço informado em Carteira registra 2 itens "Início" (Mercado e Carteira) e mostra a hora da verificação.
+- [ ] Ligar o "Monitoramento automático" mostra o selo "Monitor ativo" no topo e novas verificações nos intervalos (conferir "Última/próxima verificação").
+- [ ] Com o backend desligado, "Verificar agora" mostra erro e não altera o histórico.
+- [ ] Recarregar a página mantém histórico e configurações.
+- [ ] Notificações do navegador: ativar o interruptor, aceitar a permissão e (se houver evento) ver a notificação — só testável em evento real.
+- [ ] Eventos reais (Novo/Agravou/Resolvido) aparecem quando o mercado muda; podem demorar horas.
+Resultado: usuário confirmou que funcionou no PC dele. Itens não detalhados por ele (notificações do navegador com permissão real e eventos reais de Novo/Agravou/Resolvido) não estão confirmados individualmente.
+
 ## Problemas conhecidos
 - Provedor de IA em aberto (D7); agente em espera por decisão do usuário.
 - Respostas de `/balances` podem ter centenas de KB em endereços muito povoados (a `/portfolio` não devolve a lista de tokens sem preço, só contagens).
@@ -181,10 +215,10 @@ Frontend: `VITE_API_URL`.
 Windows + PowerShell; Node.js v26.14.0; projeto em `Desktop\Blynt AI\blynt-ia-bootstrap` (caminho com espaço: usar aspas no `cd`). Scripts do PowerShell liberados com `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
 
 ## Última tarefa concluída
-Tarefa 07 — Interface do frontend (Mercado, Carteira, Riscos).
+Tarefa 07 — Interface do frontend (Mercado, Carteira, Riscos). 
 
 ## Próxima tarefa exata
-**Aguardar o sinal do usuário.** Não iniciar a Tarefa 08 antes disso. Opções a discutir quando ele sinalizar: (a) refinamentos da interface (nomes/símbolos de tokens, gráficos), (b) alertas inteligentes (módulo 05), (c) agente de IA, somente mediante instrução específica e depois de escolher o provedor, (d) deploy (arquivos já prontos em `docs/DEPLOY.md`). Decisão pendente herdada da Tarefa 06: calibração do HHI (alerta duplicado com a concentração; hoje mantido como está).
+Aguardar o sinal do usuário para a Tarefa 09. Opções: (a) refinamentos da interface (nomes/símbolos de tokens, gráficos), (b) deploy (arquivos já prontos em `docs/DEPLOY.md`), (c) agente de IA, somente mediante instrução específica e depois de escolher o provedor. Decisão pendente herdada da Tarefa 06: calibração do HHI (alerta duplicado com a concentração; hoje mantido como está).
 
 ## Instruções para continuar
 1. Ler este arquivo; consultar `ARCHITECTURE.md` só se necessário.

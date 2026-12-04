@@ -44,4 +44,5 @@ Provedor de IA mantido em aberto. O agente (módulo 04) fica em espera até inst
 3. Tarefa 05 — Análise de portfólio: valor, distribuição e concentração (concluída).
 4. Tarefa 06 — Detecção de riscos baseada em regras (concluída).
 5. Tarefa 07 — Interface do frontend: Mercado, Carteira e Riscos (concluída).
+6. Tarefa 08 — Alertas inteligentes (módulo 05): monitoramento e histórico no frontend (concluída).
 5. Depois: interface dos módulos, alertas e, só com instrução, o agente de IA.

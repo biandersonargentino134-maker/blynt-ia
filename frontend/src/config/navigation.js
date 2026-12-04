@@ -10,5 +10,5 @@ export const navItems = [
   { path: '/agent', label: 'Agente', module: 'Módulo 04', icon: Bot,
     description: 'Converse com o agente de IA, que consulta dados reais por meio de ferramentas.' },
   { path: '/alerts', label: 'Alertas', module: 'Módulo 05', icon: Bell,
-    description: 'Monitoramento de ativos e histórico de alertas.' },
+    description: 'Monitoramento de mercado e carteira, com histórico de alertas novos, agravados e resolvidos.' },
 ];
