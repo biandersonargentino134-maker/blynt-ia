@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { formatPct } from '../utils/format.js';
 
 export function Card({ children, className = '' }) {
@@ -70,6 +71,24 @@ export function RefreshButton({ onClick, loading }) {
       className="rounded-lg border border-line px-3 py-1.5 text-sm text-muted hover:border-neon hover:text-neon disabled:opacity-50"
     >
       {loading ? 'Atualizando…' : 'Atualizar'}
+    </button>
+  );
+}
+
+export function CopyButton({ text, label = 'Copiar' }) {
+  const [done, setDone] = useState(false);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text);
+      setDone(true);
+      setTimeout(() => setDone(false), 1500);
+    } catch {
+      // área de transferência indisponível
+    }
+  }
+  return (
+    <button onClick={copy} className="rounded border border-line px-2 py-0.5 text-xs text-muted hover:border-neon hover:text-neon">
+      {done ? 'Copiado' : label}
     </button>
   );
 }

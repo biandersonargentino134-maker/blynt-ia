@@ -1,6 +1,7 @@
 import { useAsync } from '../hooks/useAsync.js';
 import { getPrices, getMarketRisks } from '../services/api.js';
 import { PageHeader, Card, Loading, ErrorBox, Change, RefreshButton, Notice } from '../components/ui.jsx';
+import { ChangeBars } from '../components/charts.jsx';
 import AlertCard, { SeverityBadge } from '../components/AlertCard.jsx';
 import { formatUsd, formatCompactUsd, formatTime } from '../utils/format.js';
 
@@ -65,6 +66,16 @@ export default function Dashboard() {
             </tbody>
           </table>
         </Card>
+      )}
+      {prices.data && (
+        <div className="mt-6 grid gap-4 md:grid-cols-2">
+          {[['change24hPct', 'Variação em 24h'], ['change7dPct', 'Variação em 7 dias']].map(([key, title]) => (
+            <Card key={key} className="p-5">
+              <h2 className="mb-4 text-sm font-semibold">{title}</h2>
+              <ChangeBars title={title} items={[...prices.data.data].sort((a, b) => (b[key] ?? -Infinity) - (a[key] ?? -Infinity)).map((a) => ({ label: a.symbol, value: a[key] }))} />
+            </Card>
+          ))}
+        </div>
       )}
       {prices.data?.notFound?.length > 0 && (
         <p className="mt-2 text-xs text-muted">Não encontrados na CoinGecko: {prices.data.notFound.join(', ')}.</p>

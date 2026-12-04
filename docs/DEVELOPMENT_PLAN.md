@@ -45,4 +45,6 @@ Provedor de IA mantido em aberto. O agente (módulo 04) fica em espera até inst
 4. Tarefa 06 — Detecção de riscos baseada em regras (concluída).
 5. Tarefa 07 — Interface do frontend: Mercado, Carteira e Riscos (concluída).
 6. Tarefa 08 — Alertas inteligentes (módulo 05): monitoramento e histórico no frontend (concluída).
+7. Tarefa 09 — Refinamento da interface: gráficos, copiar endereço, mais tokens reconhecidos (concluída).
+8. Agente de IA (módulo 04), em partes e commits separados, após escolha do provedor.
 5. Depois: interface dos módulos, alertas e, só com instrução, o agente de IA.

@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 import { useWallet } from '../context/WalletContext.jsx';
 import { useAsync } from '../hooks/useAsync.js';
 import { getPortfolio } from '../services/api.js';
-import { PageHeader, Card, Stat, Loading, ErrorBox, Notice, Change, RefreshButton } from '../components/ui.jsx';
+import { PageHeader, Card, Stat, Loading, ErrorBox, Notice, Change, RefreshButton, CopyButton } from '../components/ui.jsx';
+import { DonutChart, groupForChart } from '../components/charts.jsx';
 import AddressBar from '../components/AddressBar.jsx';
 import { formatUsd, formatPct, formatAmount, shortAddress, formatTime } from '../utils/format.js';
 
@@ -49,8 +50,9 @@ export default function Wallet() {
 
       {data && (
         <>
-          <p className="mb-3 text-xs text-muted">
-            Carteira <span className="font-mono">{shortAddress(data.address)}</span> · atualizado às {formatTime(data.fetchedAt)}
+          <p className="mb-3 flex items-center gap-2 text-xs text-muted">
+            <span>Carteira <span className="font-mono">{shortAddress(data.address)}</span> · atualizado às {formatTime(data.fetchedAt)}</span>
+            <CopyButton text={data.address} label="Copiar endereço" />
           </p>
 
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -73,6 +75,13 @@ export default function Wallet() {
             <div className="mt-4 space-y-2">
               {data.warnings.map((w) => <Notice key={w}>{w}</Notice>)}
             </div>
+          )}
+
+          {positions.length > 0 && (
+            <Card className="mt-6 p-5">
+              <h2 className="mb-4 text-sm font-semibold">Distribuição por ativo</h2>
+              <DonutChart slices={groupForChart(positions)} centerLabel="Valor total" centerValue={formatUsd(data.totals.valueUsd)} />
+            </Card>
           )}
 
           {positions.length === 0 ? (

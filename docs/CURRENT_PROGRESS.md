@@ -3,9 +3,9 @@
 **Atualizado em:** 2026-12-03
 
 ## Fase atual
-Dia 8 — Tarefa 08: Alertas inteligentes (módulo 05) CONCLUÍDA. Testes unitários (9/9), fluxo em Chrome headless com API simulada e teste real no PC do usuário (relatado como "deu certo", sem detalhar cada item).
+Dia 8 — Tarefa 09: refinamento da interface (sem IA) CONCLUÍDA. Testada com API simulada e no PC do usuário (relatado como "deu certo", sem detalhar cada item). Tarefas 01 a 09 concluídas.
 
-Tarefas concluídas: 01 a 08.
+Plano combinado com o usuário: após a Tarefa 09, implementar o agente de IA (módulo 04) em partes, com commits separados. O provedor de IA ainda precisa ser escolhido antes de começar.
 
 ## Funcionalidades implementadas
 - Frontend (Tarefa 07):
@@ -20,6 +20,7 @@ Tarefas concluídas: 01 a 08.
     - Falha de API/rede não marca nada como resolvido: o estado anterior é mantido e o erro aparece na tela.
     - Histórico (até 200 itens), configurações e estado anterior ficam no `localStorage` do navegador. Selo "Monitor ativo" no cabeçalho.
     - Limitações: só verifica enquanto uma aba do Blynt IA está aberta; histórico não é compartilhado entre navegadores/dispositivos; não envia e-mail/push; mudança de valor sem mudança de severidade não gera evento.
+  - **Refinamentos (Tarefa 09)**: gráfico de rosca com a distribuição da carteira (6 maiores posições + "Outros", legenda com valor e %, destaque ao passar o mouse); barras de variação 24h e 7d na página Mercado (verde/vermelho, sempre com o número); botão "Copiar endereço" na Carteira; mais tokens reconhecidos com símbolo/nome (mSOL, JitoSOL, WIF, PYTH, JTO, RAY, ORCA). Gráficos em SVG próprio, sem dependência nova; cores categóricas validadas por script contra o fundo escuro (CVD ΔE ≥ 11).
   - Agente continua como placeholder.
 - Backend:
   - `GET /api/health`.
@@ -129,6 +130,7 @@ backend/api/index.js  backend/vercel.json  frontend/vercel.json  docs/DEPLOY.md
 - CoinGecko `/simple/token_price/solana`: validada com chave Demo, direto e pela rota `/portfolio` (2026-12-03). Sem chave: 1 endereço funciona, 5 ou mais retornam 400 e há limite de ~5 chamadas/min (429). **Chave Demo é necessária para o portfólio.**
 
 ## Testes realizados
+- Tarefa 09: backend `npm test` 40/40; `npm run build` OK; Chrome headless com API simulada: 8 barras em cada gráfico de variação, rosca com 7 itens na legenda, copiar endereço (conteúdo da área de transferência conferido), sem rolagem horizontal em 390 px, sem erro de JS (apenas um 404 de recurso, provavelmente favicon, não investigado). NÃO testado: dados reais; os mints dos tokens novos foram escritos de memória e precisam ser conferidos no Solscan.
 - Frontend (Tarefa 08): `npm test` 9/9 (alertDiff). Fluxo em Chrome headless com API interceptada: histórico vazio → primeira verificação (2 BASELINE) → mudanças geram Agravou, Novo alerta e Resolvido → falha de API não altera o histórico nem gera "Resolvido" falso → severidade mínima filtra → monitor automático dispara nova verificação após 5 min simulados e mostra o selo → recarregar mantém histórico/configurações sem repetir BASELINE → limpar histórico → sem rolagem horizontal em 390 px. Sem erros de JS. NÃO testado: notificações do navegador (permissão real) e eventos com mudanças reais de mercado.
 - Frontend (Tarefa 07): `npm run build` OK; verificado em Chrome headless com servidor de API simulado (dados baseados nos testes reais): Mercado, Carteira (15 → 25 linhas ao expandir), Riscos, navegação entre Carteira e Riscos, endereço inválido, Phantom ausente (mensagem) e Phantom simulada (endereço preenchido), erro 429, backend fora do ar (e badge "API offline"), carteira vazia, sem rolagem horizontal em 390 px. Corrigido durante a verificação: texto do indicador invadindo a coluna do valor nos cartões de alerta.
 - `npm test` no backend: 40/40 passando (market, wallet, portfolio, risk), com RPC e CoinGecko simulados.
@@ -190,6 +192,13 @@ Calibração dos limiares (decisão pendente do usuário):
 O usuário rodou backend e frontend reais e confirmou que tudo funcionou perfeitamente. Não foram enviados detalhes por tela; em especial, não foi informado se o botão da Phantom foi testado com a extensão real (só foi testado com Phantom simulada pelo Claude).
 Pendente opcional: confirmar a Phantom real; layout em celular real.
 
+## Teste real da Tarefa 09 — CONCLUÍDO (resultado geral informado pelo usuário)
+PowerShell: backend (`cd backend; npm run dev`) e frontend (`cd frontend; npm run dev`), abrir http://localhost:5173.
+- [ ] Mercado: dois gráficos de barras (24h e 7d) coerentes com a tabela.
+- [ ] Carteira (com endereço): rosca + legenda; "Copiar endereço" copia o endereço completo.
+- [ ] Se a carteira tiver mSOL/JitoSOL/WIF/PYTH/JTO/RAY/ORCA, conferir símbolo no Solscan.
+Resultado: usuário confirmou que funcionou. Os mints dos tokens novos (mSOL, JitoSOL, WIF, PYTH, JTO, RAY, ORCA) não foram conferidos individualmente no Solscan.
+
 ## Teste real dos alertas — CONCLUÍDO (resultado geral informado pelo usuário)
 Como executar (PowerShell): backend ligado (`cd backend; npm run dev`) e frontend (`cd frontend; npm run dev`), abrir http://localhost:5173/alerts.
 Critérios (marcar só após ver o resultado):
@@ -218,7 +227,7 @@ Windows + PowerShell; Node.js v26.14.0; projeto em `Desktop\Blynt AI\blynt-ia-bo
 Tarefa 07 — Interface do frontend (Mercado, Carteira, Riscos). 
 
 ## Próxima tarefa exata
-Aguardar o sinal do usuário para a Tarefa 09. Opções: (a) refinamentos da interface (nomes/símbolos de tokens, gráficos), (b) deploy (arquivos já prontos em `docs/DEPLOY.md`), (c) agente de IA, somente mediante instrução específica e depois de escolher o provedor. Decisão pendente herdada da Tarefa 06: calibração do HHI (alerta duplicado com a concentração; hoje mantido como está).
+Com o provedor de IA escolhido pelo usuário, iniciar o agente de IA em partes (primeira parte a definir com o usuário). Opções: (a) refinamentos da interface (nomes/símbolos de tokens, gráficos), (b) deploy (arquivos já prontos em `docs/DEPLOY.md`), (c) agente de IA, somente mediante instrução específica e depois de escolher o provedor. Decisão pendente herdada da Tarefa 06: calibração do HHI (alerta duplicado com a concentração; hoje mantido como está).
 
 ## Instruções para continuar
 1. Ler este arquivo; consultar `ARCHITECTURE.md` só se necessário.
