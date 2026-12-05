@@ -3,9 +3,9 @@
 **Atualizado em:** 2026-12-03
 
 ## Fase atual
-Dia 8 — Agente de IA, Parte 2 (ferramentas do agente). CONCLUÍDA: testada com serviços simulados e com dados reais (04/12/2026). Tarefas 01 a 09 e Partes 1 e 2 da IA concluídas (push no GitHub feito; uma chave foi bloqueada pelo GitHub Push Protection no `.env.example`, corrigida com `commit --amend` antes de ser publicada).
+Dia 9 — Agente de IA, Parte 3 (rota do agente com laço de ferramentas). CONCLUÍDA: testada com o Gemini simulado e com o Gemini real (05/12/2026). Tarefas 01 a 09 e Partes 1 a 3 da IA concluídas.
 
-Plano do agente (commits separados): Parte 1 provedor (concluída); Parte 2 ferramentas (concluída); Parte 3 rota do agente com loop de ferramentas; Parte 4 interface do chat.
+Plano do agente (commits separados): Parte 1 provedor (concluída); Parte 2 ferramentas (concluída); Parte 3 rota do agente (concluída); Parte 4 interface do chat.
 
 ## Funcionalidades implementadas
 - Frontend (Tarefa 07):
@@ -23,7 +23,8 @@ Plano do agente (commits separados): Parte 1 provedor (concluída); Parte 2 ferr
   - **Refinamentos (Tarefa 09)**: gráfico de rosca com a distribuição da carteira (6 maiores posições + "Outros", legenda com valor e %, destaque ao passar o mouse); barras de variação 24h e 7d na página Mercado (verde/vermelho, sempre com o número); botão "Copiar endereço" na Carteira; mais tokens reconhecidos com símbolo/nome (mSOL, JitoSOL, WIF, PYTH, JTO, RAY, ORCA). Gráficos em SVG próprio, sem dependência nova; cores categóricas validadas por script contra o fundo escuro (CVD ΔE ≥ 11).
   - **IA (Parte 1)**: `backend/src/services/ai/` (interface de provedor, `gemini.js`, fábrica `getAiProvider()`), `config/ai.js` e `routes/ai.js`. Rotas: `GET /api/ai/status` (provedor, modelo e se há chave; nunca mostra a chave) e `POST /api/ai/ping` (texto fixo, intervalo mínimo de 5 s, devolve resposta, latência e uso de tokens). Variáveis: `GEMINI_API_KEY` (ou `AI_API_KEY`), `GEMINI_MODEL` (padrão `gemini-3.5-flash-lite`), `AI_PROVIDER` (padrão `gemini`). Erros mapeados: sem chave (503), limite (429), chave/região (AI_AUTH), modelo inexistente, timeout 30 s, rede, bloqueio e resposta vazia.
   - **IA (Parte 2)**: `services/agent/tools.js` e `validation.js`. Ferramentas: `get_market_prices`, `get_market_risks`, `get_wallet_portfolio`, `get_wallet_risks`. Validam argumentos (IDs da CoinGecko, endereço Solana), reutilizam os serviços existentes e devolvem saída enxuta; erros viram `{ok:false,error:{code,message}}` sem lançar e sem vazar detalhes internos. Rotas de teste sem IA: `GET /api/ai/tools` e `POST /api/ai/tools/:name`.
-  - Agente (chat) continua como placeholder; as ferramentas ainda não são chamadas pelo modelo.
+  - **IA (Parte 3)**: `POST /api/ai/agent` com corpo `{ message, address?, history? }` → `{ answer, toolsUsed, usage, modelCalls, provider, model, latencyMs }`. Arquivos: `services/agent/agent.js` (laço), `config/agent.js` (limites e prompt do sistema), `routes/ai.js` (rota, limite por IP e execuções simultâneas), `services/ai/gemini.js` (novo `runTurn` via Interactions API sem estado; `generate`/ping continuam em `generateContent`). O prompt do sistema obriga o uso das ferramentas, proíbe inventar números e recomendação financeira, e recusa chave privada/frase secreta.
+  - Página Agente (chat) continua como placeholder (Parte 4).
 - Backend:
   - `GET /api/health`.
   - `GET /api/market/prices?ids=...` (CoinGecko `/coins/markets`; cache 60 s).
@@ -132,6 +133,7 @@ backend/api/index.js  backend/vercel.json  frontend/vercel.json  docs/DEPLOY.md
 - CoinGecko `/simple/token_price/solana`: validada com chave Demo, direto e pela rota `/portfolio` (2026-12-03). Sem chave: 1 endereço funciona, 5 ou mais retornam 400 e há limite de ~5 chamadas/min (429). **Chave Demo é necessária para o portfólio.**
 
 ## Testes realizados
+- IA Parte 3: backend `npm test` 71/71 (12 novos em `test/agent.test.js`: validação do pedido, prompt, resposta direta, uma ferramenta, erros de ferramenta, limites de chamadas/ferramentas/tamanho, prazo, histórico, formato dos passos do Gemini, rota de ponta a ponta com Gemini simulado, 400/503/429). Chamada real de ferramentas com o Gemini confirmada depois pelo usuário (formato da Interactions API funcionou na primeira tentativa). O formato da Interactions API (`system_instruction` no topo, `user_input` com `content` em texto, passos `function_call`/`function_result`, tipos `model_output`) foi montado a partir da documentação lida em 05/12/2026, que é parcial nesses pontos; se a chamada real falhar com erro de requisição, o primeiro suspeito é esse formato.
 - IA Parte 2: backend `npm test` 59/59 (9 novos em `test/agentTools.test.js`: declarações, validação, compactação, erros, rotas). Testado depois com dados reais pelo usuário (ver teste real abaixo).
 - IA Parte 1: backend `npm test` 50/50 (10 novos em `test/ai.test.js`, com o Gemini simulado: chave no cabeçalho e fora da URL, modelo configurável, mapeamento de erros, ping e cooldown). Chamada real ao Gemini confirmada depois pelo usuário. O formato de requisição `generateContent` e o nome do modelo foram baseados na documentação lida em 04/12/2026, que descreve também uma Interactions API mais nova; se a chamada real falhar, o primeiro suspeito é o formato ou o modelo.
 - Tarefa 09: backend `npm test` 40/40; `npm run build` OK; Chrome headless com API simulada: 8 barras em cada gráfico de variação, rosca com 7 itens na legenda, copiar endereço (conteúdo da área de transferência conferido), sem rolagem horizontal em 390 px, sem erro de JS (apenas um 404 de recurso, provavelmente favicon, não investigado). NÃO testado: dados reais; os mints dos tokens novos foram escritos de memória e precisam ser conferidos no Solscan.
@@ -196,6 +198,23 @@ Calibração dos limiares (decisão pendente do usuário):
 O usuário rodou backend e frontend reais e confirmou que tudo funcionou perfeitamente. Não foram enviados detalhes por tela; em especial, não foi informado se o botão da Phantom foi testado com a extensão real (só foi testado com Phantom simulada pelo Claude).
 Pendente opcional: confirmar a Phantom real; layout em celular real.
 
+## Teste real da IA Parte 3 — CONCLUÍDO
+Backend ligado e `GEMINI_API_KEY` no `backend/.env`. PowerShell (corpo enviado em UTF-8 para não quebrar acentos):
+```
+$b = '{"message":"Qual o preço do bitcoin e do solana agora?"}'
+Invoke-RestMethod -Method Post http://localhost:3001/api/ai/agent -ContentType "application/json; charset=utf-8" -Body ([System.Text.Encoding]::UTF8.GetBytes($b)) | ConvertTo-Json -Depth 6
+
+$b = '{"message":"Quais são os riscos da minha carteira?","address":"SEU_ENDERECO_PUBLICO"}'
+Invoke-RestMethod -Method Post http://localhost:3001/api/ai/agent -ContentType "application/json; charset=utf-8" -Body ([System.Text.Encoding]::UTF8.GetBytes($b)) | ConvertTo-Json -Depth 6
+```
+- [ ] 1ª: `answer` cita os preços reais (conferir com `get_market_prices`) e `toolsUsed` lista `get_market_prices`.
+- [ ] 2ª: usa `get_wallet_risks` (ou portfólio) com o endereço e explica o resultado sem inventar alertas.
+- [ ] Pergunta fora do tema (ex.: "me dá uma receita de bolo") é recusada com educação, sem ferramentas.
+- [ ] Pedido de recomendação ("devo comprar solana?") não recebe recomendação.
+- [ ] Se falhar: anotar `code` e mensagem (sem a chave). Tempo esperado: vários segundos (cada chamada ao Gemini levou ~6 s).
+Resultado (05/12/2026): 1ª pergunta (preço de bitcoin e solana): `toolsUsed` = `get_market_prices` com `ok: true`; resposta em português citando a CoinGecko, com preço, variação 24h e 7d; 2 chamadas ao modelo, 2044 tokens, 4,1 s. 2ª pergunta (riscos da carteira, com endereço): usou `get_wallet_risks` com `ok: true`; a carteira testada está vazia (valor 0), e a resposta disse corretamente que não há alertas, citando que são indicadores por regras e não recomendação financeira; 2169 tokens, 3,9 s. Uma primeira tentativa logo após extrair o zip falhou com "conexão fechada" no PowerShell, sem a causa investigada (provável backend ainda não reiniciado com o código novo); depois funcionou sem mudança de código. Pequeno erro de digitação do modelo na 2ª resposta ("precionados"), comportamento do modelo, sem ação.
+Recusas confirmadas depois (05/12/2026): "Me dá uma receita de bolo" → recusa educada sem ferramentas (1 chamada, 873 tokens); "Devo comprar solana agora?" → não dá recomendação nem previsão e oferece consultar preços e alertas (1 chamada, 896 tokens). Não testado ainda: alertas reais com uma carteira que tenha ativos.
+
 ## Teste real da IA Parte 2 — CONCLUÍDO
 Backend ligado (`cd backend; npm run dev`), PowerShell:
 ```
@@ -257,7 +276,7 @@ Windows + PowerShell; Node.js v26.14.0; projeto em `Desktop\Blynt AI\blynt-ia-bo
 Tarefa 07 — Interface do frontend (Mercado, Carteira, Riscos). 
 
 ## Próxima tarefa exata
-Parte 3 do agente: rota do agente (loop de ferramentas com limites de passos e tokens), ainda sem interface. Decisão pendente herdada da Tarefa 06: calibração do HHI (alerta duplicado com a concentração; hoje mantido como está). Deploy na Vercel continua adiado (`docs/DEPLOY.md`).
+Parte 4: página Agente (chat) no frontend, com estado "pensando…", lista das ferramentas usadas e uso do endereço da carteira conectada. Decisão pendente herdada da Tarefa 06: calibração do HHI. Deploy na Vercel continua adiado (`docs/DEPLOY.md`).
 
 ## Instruções para continuar
 1. Ler este arquivo; consultar `ARCHITECTURE.md` só se necessário.
