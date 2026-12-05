@@ -1,8 +1,8 @@
 import { getMarkets, CoinGeckoError } from '../coingecko.js';
 import { getPortfolio } from '../portfolio.js';
 import { getMarketRisks, getWalletRisks } from '../risk.js';
-import { SolanaError } from '../solana.js';
-import { parseAssetIds, parseAddress, ToolArgError } from './validation.js';
+import { getTokenMintInfo, isMintRisky, SolanaError } from '../solana.js';
+import { parseAssetIds, parseAddress, parseMint, ToolArgError } from './validation.js';
 
 const MAX_POSITIONS = 10;
 const MAX_ALERTS = 30;
@@ -13,6 +13,7 @@ const IDS_PARAM = {
   description: 'IDs da CoinGecko (ex.: ["bitcoin","solana"]). Se omitido, usa os 8 ativos padrão do Blynt IA.',
 };
 const ADDRESS_PARAM = { type: 'string', description: 'Endereço público (somente leitura) de uma carteira Solana.' };
+const MINT_PARAM = { type: 'string', description: 'Endereço do mint (contrato) de um token Solana, ex.: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v" (USDC).' };
 
 // Reduz alertas ao essencial para economizar tokens do modelo.
 function compactAlerts(alerts) {
@@ -38,7 +39,7 @@ function compactRisks(risks) {
 // Cada ferramenta: declaração neutra (nome, descrição, parâmetros) + execução com argumentos validados.
 // `deps` permite trocar os serviços nos testes.
 export function createTools(deps = {}) {
-  const svc = { getMarkets, getPortfolio, getMarketRisks, getWalletRisks, ...deps };
+  const svc = { getMarkets, getPortfolio, getMarketRisks, getWalletRisks, getTokenMintInfo, ...deps };
   return [
     {
       name: 'get_market_prices',
@@ -79,6 +80,23 @@ export function createTools(deps = {}) {
           })),
           positionsOmitted: Math.max(0, p.positions.length - MAX_POSITIONS),
           warnings: p.warnings,
+        };
+      },
+    },
+    {
+      name: 'check_token_safety',
+      description: 'Verifica direto na blockchain Solana se um token (pelo endereço do mint) ainda tem autoridade de emissão (mint authority) ou de congelamento (freeze authority) ativas. Isso é um sinal real de risco centralizado/possível golpe, mas também aparece em stablecoins centralizadas legítimas (ex.: USDC) — não é, sozinho, prova de golpe.',
+      parameters: { type: 'object', properties: { mint: MINT_PARAM }, required: ['mint'] },
+      async execute(args) {
+        const mint = parseMint(args.mint);
+        const info = await svc.getTokenMintInfo(mint);
+        return {
+          mint: info.mint,
+          mintAuthority: info.mintAuthority,
+          freezeAuthority: info.freezeAuthority,
+          decimals: info.decimals,
+          risky: isMintRisky(info),
+          fetchedAt: info.fetchedAt,
         };
       },
     },

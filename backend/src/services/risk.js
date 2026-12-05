@@ -1,6 +1,7 @@
 import { RISK_RULES, RISK_DISCLAIMER } from '../config/riskRules.js';
 import { getPortfolio } from './portfolio.js';
 import { getMarkets } from './coingecko.js';
+import { getTokenMintInfo } from './solana.js';
 
 const SOL_MINT = 'So11111111111111111111111111111111111111112';
 const SEVERITY_ORDER = { high: 0, medium: 1, low: 2, info: 3 };
@@ -256,13 +257,72 @@ export function evaluateAssetRisks(assets, rules = RISK_RULES) {
   };
 }
 
+// Função pura (exceto pela chamada injetável getMintInfo): verifica, para cada ativo relevante
+// da carteira, se o mint ainda tem autoridade de emissão (mintAuthority) ou de congelamento
+// (freezeAuthority) ativas. Isso é lido direto da blockchain e é um sinal real de risco,
+// não uma estimativa — mas não distingue um token centralizado legítimo (ex.: uma stablecoin)
+// de um possível golpe; cabe ao usuário (ou ao agente) interpretar o contexto.
+export async function evaluateMintSafety(positions, rules = RISK_RULES, { getMintInfo = getTokenMintInfo } = {}) {
+  const groups = groupPositions(positions).filter(
+    (g) => g.mint && g.sharePct >= rules.lowVolume24hUsd.minSharePct
+  );
+  if (groups.length === 0) return [];
+
+  const results = await Promise.allSettled(groups.map((g) => getMintInfo(g.mint)));
+  const alerts = [];
+  results.forEach((res, i) => {
+    const g = groups[i];
+    if (res.status === 'rejected') {
+      alerts.push({
+        id: `mint-check-failed:${g.key}`, rule: 'MINT_CHECK_FAILED', severity: 'info',
+        title: 'Verificação de segurança do token indisponível',
+        description: `Não foi possível verificar as autoridades do token ${labelOf(g)} na blockchain no momento.`,
+        subject: { type: 'asset', id: g.key, symbol: g.symbol, mint: g.mint },
+        indicator: 'mint_check_failed', value: true, unit: 'boolean', threshold: { info: true }, period: 'snapshot',
+        criterion: 'Informativo quando a checagem on-chain das autoridades do mint falha (rede ou RPC indisponível).',
+      });
+      return;
+    }
+    const info = res.value;
+    if (info.mintAuthority) {
+      alerts.push({
+        id: `mint-authority:${g.key}`, rule: 'MINT_AUTHORITY_ACTIVE', severity: 'medium',
+        title: 'Autoridade de emissão ativa',
+        description: `${labelOf(g)} ainda tem autoridade de emissão (mint authority) ativa na blockchain: quem a controla pode emitir novas unidades a qualquer momento, diluindo o valor do token.`,
+        subject: { type: 'asset', id: g.key, symbol: g.symbol, mint: g.mint },
+        indicator: 'mint_authority_active', value: true, unit: 'boolean', threshold: { info: true }, period: 'snapshot',
+        criterion: 'Alerta quando a conta do mint ainda possui mintAuthority definida (não revogada) na blockchain.',
+        exposurePct: g.sharePct,
+      });
+    }
+    if (info.freezeAuthority) {
+      alerts.push({
+        id: `freeze-authority:${g.key}`, rule: 'FREEZE_AUTHORITY_ACTIVE', severity: 'high',
+        title: 'Autoridade de congelamento ativa',
+        description: `${labelOf(g)} ainda tem autoridade de congelamento (freeze authority) ativa na blockchain: quem a controla pode congelar contas e impedir o uso dos tokens.`,
+        subject: { type: 'asset', id: g.key, symbol: g.symbol, mint: g.mint },
+        indicator: 'freeze_authority_active', value: true, unit: 'boolean', threshold: { info: true }, period: 'snapshot',
+        criterion: 'Alerta quando a conta do mint ainda possui freezeAuthority definida (não revogada) na blockchain.',
+        exposurePct: g.sharePct,
+      });
+    }
+  });
+  return alerts;
+}
+
 export async function getWalletRisks(address) {
   const portfolio = await getPortfolio(address);
+  const base = evaluateWalletRisks(portfolio);
+  const mintAlerts = await evaluateMintSafety(portfolio.positions);
+  const alerts = mintAlerts.length ? sortAlerts([...base.alerts, ...mintAlerts]) : base.alerts;
+  const summary = mintAlerts.length ? summarize(alerts) : base.summary;
   return {
     address,
     fetchedAt: new Date().toISOString(),
     portfolio: { valueUsd: portfolio.totals.valueUsd, pricedAssets: portfolio.totals.pricedAssets, fetchedAt: portfolio.fetchedAt },
-    ...evaluateWalletRisks(portfolio),
+    ...base,
+    alerts,
+    summary,
     warnings: portfolio.warnings,
   };
 }

@@ -19,6 +19,7 @@ function formatValue(alert) {
   if (unit === '%') return formatPct(value);
   if (unit === 'USD') return formatCompactUsd(value);
   if (unit === 'razão') return `${(value * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}% do market cap`;
+  if (unit === 'boolean' || typeof value === 'boolean') return value ? 'Sim' : 'Não';
   return `${value.toLocaleString('pt-BR')} ${unit ?? ''}`.trim();
 }
 

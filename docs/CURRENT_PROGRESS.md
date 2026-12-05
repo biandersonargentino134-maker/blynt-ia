@@ -1,11 +1,11 @@
 # Blynt IA — Progresso Atual
 
-**Atualizado em:** 2026-12-03
+**Atualizado em:** 2026-12-05
 
 ## Fase atual
-Dia 9 — Agente de IA, Parte 4 (página do chat no frontend). CONCLUÍDA: 16 testes unitários, Chrome headless com API simulada e teste real no PC do usuário (relatado como "deu certo", sem detalhar cada item). Tarefas 01 a 09 e Partes 1 a 4 da IA concluídas; os 5 módulos estão implementados.
+Dia 11 — Funcionalidades extras pós-MVP, para reforçar a submissão do hackathon. Tarefas 01 a 09 e Partes 1 a 4 da IA concluídas; os 5 módulos estão implementados e testados.
 
-Plano do agente (commits separados): Parte 1 provedor (concluída); Parte 2 ferramentas (concluída); Parte 3 rota do agente (concluída); Parte 4 interface do chat (concluída).
+Plano de funcionalidades extras (uma por vez, commits separados): 1) Verificador de segurança de tokens (Solana) — **CONCLUÍDA**, ver seção própria abaixo; 2) Simulador "e se" de carteira; 3) Mais dados da CoinGecko no agente (histórico, trending, categorias); 4) Alertas explicados pela IA.
 
 ## Funcionalidades implementadas
 - Frontend (Tarefa 07):
@@ -49,10 +49,35 @@ Plano do agente (commits separados): Parte 1 provedor (concluída); Parte 2 ferr
   - Dados ausentes (volume, variação, máxima/mínima) não geram alerta e entram na cobertura. Não há previsão de preço nem recomendação financeira.
   - Preço de tokens agora também retorna volume 24h e market cap (`include_24hr_vol` e `include_market_cap`), e as posições do portfólio ganharam `volume24hUsd` e `marketCapUsd`.
 
-Módulos 04 e 05 (agente e alertas) não implementados. Nenhuma IA integrada.
+- **Verificador de segurança de tokens (Solana) — CONCLUÍDA:**
+  - `services/solana.js`: `getTokenMintInfo(mintAddress)` lê direto da blockchain (`getAccountInfo` com `encoding: jsonParsed`) as autoridades `mintAuthority` e `freezeAuthority` de um mint, com cache de 5 min. `isMintRisky()` é true se alguma autoridade ainda está ativa (não revogada).
+  - `services/risk.js`: `evaluateMintSafety(positions)` roda para os ativos relevantes da carteira (mesmo limiar mínimo de participação já usado nos outros alertas; SOL nativo é ignorado) e gera: `MINT_AUTHORITY_ACTIVE` (severidade média) quando a emissão ainda pode ser feita por quem controla o mint; `FREEZE_AUTHORITY_ACTIVE` (severidade alta) quando contas ainda podem ser congeladas; `MINT_CHECK_FAILED` (informativo) se a checagem on-chain falhar, sem travar o resto da análise. `getWalletRisks` já mescla esses alertas com os demais.
+  - **Importante:** essas autoridades aparecem até em stablecoins centralizadas legítimas (ex.: USDC, confirmado com chamada real ao RPC em 05/12/2026) — não é, sozinho, prova de golpe. O prompt do agente foi ajustado para explicar o dado tecnicamente sem chamar de "golpe"/"scam" só por isso.
+  - Nova ferramenta do agente: `check_token_safety({ mint })` — devolve `mintAuthority`, `freezeAuthority`, `decimals` e `risky` para qualquer mint informado pelo usuário (ex.: "esse token é seguro? `<endereço do mint>`"). Total agora: 5 ferramentas.
+  - Frontend: corrigido um bug que travaria a tela de Riscos ao exibir esses alertas (`AlertCard` chamava `.toLocaleString()` num valor booleano); rótulo da ferramenta adicionado em `utils/chat.js`. A tela de Riscos já exibe os 3 novos tipos de alerta sem nenhuma outra mudança (renderização genérica por `alert.title`/`description`/`severity`).
+  - Ainda não feito (cosmético, não bloqueia a conclusão): aviso visual direto na tabela da página Carteira (hoje só aparece na página Riscos).
 
 ## Funcionalidades pendentes
 Ver `DEVELOPMENT_PLAN.md` ("Ajuste de plano").
+
+## Arquivos criados (Verificador de segurança de tokens)
+```
+backend/test/mintSafety.test.js
+backend/test/mintRisk.test.js
+```
+
+## Arquivos modificados (Verificador de segurança de tokens)
+```
+backend/src/services/solana.js        (+getTokenMintInfo, +isMintRisky, +mintCache)
+backend/src/services/risk.js          (+evaluateMintSafety; getWalletRisks mescla os novos alertas)
+backend/src/services/agent/validation.js  (+parseMint)
+backend/src/services/agent/tools.js   (+check_token_safety; svc agora inclui getTokenMintInfo)
+backend/src/config/agent.js           (regra extra no prompt do sistema sobre não chamar de "golpe")
+backend/test/agentTools.test.js       (ajustado para 5 ferramentas)
+backend/test/agent.test.js            (contagem de ferramentas ajustada de 4 para 5)
+frontend/src/components/AlertCard.jsx (fix: formatValue trata unit "boolean")
+frontend/src/utils/chat.js            (+rótulo da ferramenta check_token_safety)
+```
 
 ## Arquivos criados (Tarefa 08)
 ```
@@ -131,9 +156,11 @@ backend/api/index.js  backend/vercel.json  frontend/vercel.json  docs/DEPLOY.md
 - Frontend ↔ backend (`/api/health`).
 - CoinGecko `/coins/markets`: validada com API real (2026-12-02).
 - Solana RPC (`getBalance`, `getTokenAccountsByOwner`): validada com RPC real (2026-12-03).
+- Solana RPC (`getAccountInfo` com `jsonParsed`, para ler mint): validada com RPC real em 05/12/2026 (mint do USDC — resposta bate exatamente com o formato usado no código: `result.value.data.parsed.info.{mintAuthority,freezeAuthority,decimals,supply}`).
 - CoinGecko `/simple/token_price/solana`: validada com chave Demo, direto e pela rota `/portfolio` (2026-12-03). Sem chave: 1 endereço funciona, 5 ou mais retornam 400 e há limite de ~5 chamadas/min (429). **Chave Demo é necessária para o portfólio.**
 
 ## Testes realizados
+- Verificador de segurança de tokens: backend `npm test` 89/89 (15 novos: 7 em `test/mintSafety.test.js` para `getTokenMintInfo`/`isMintRisky` com RPC simulado; 8 em `test/mintRisk.test.js` para `evaluateMintSafety` com `getMintInfo` injetado — mintAuthority ativa, freezeAuthority ativa, ambas, nenhuma, token de poeira ignorado, SOL nunca verificado, falha de RPC vira alerta informativo). Formato real do RPC confirmado por chamada direta (ver "Integrações concluídas"). Frontend: build OK; Chrome headless com `/risks` simulada mostrando os 3 novos tipos de alerta (`MINT_AUTHORITY_ACTIVE`, `FREEZE_AUTHORITY_ACTIVE`, `MINT_CHECK_FAILED`) na tela de Riscos, sem erro de console — achamos e corrigimos aqui um bug que quebraria a tela (`formatValue` chamando `.toLocaleString()` num booleano). NÃO testado: alerta real disparando numa carteira de verdade com token sinalizado (carteira de teste do usuário está vazia); checagem com `check_token_safety` chamada pelo agente de IA de verdade.
 - IA Parte 4: frontend `npm test` 16/16 (7 novos em `test/chat.test.js`: histórico, erros, markdown, HTML virando texto); `npm run build` OK. Chrome headless com a API do agente simulada: sugestões, indicador "pensando" com envio bloqueado, resposta com negrito/lista/chips (incluindo ferramenta que falhou), `<script>` exibido como texto sem executar, Enter e Shift+Enter, caixa da carteira (com e sem endereço), histórico sem erros, mensagens de 429 e de falta de chave, conversa mantida após recarregar, limpar conversa, limite de 1000 caracteres, sem rolagem horizontal em 390 px, sem erro de JS. O chat com o backend e o Gemini reais foi confirmado depois pelo usuário.
 - IA Parte 3: backend `npm test` 71/71 (12 novos em `test/agent.test.js`: validação do pedido, prompt, resposta direta, uma ferramenta, erros de ferramenta, limites de chamadas/ferramentas/tamanho, prazo, histórico, formato dos passos do Gemini, rota de ponta a ponta com Gemini simulado, 400/503/429). Chamada real de ferramentas com o Gemini confirmada depois pelo usuário (formato da Interactions API funcionou na primeira tentativa). O formato da Interactions API (`system_instruction` no topo, `user_input` com `content` em texto, passos `function_call`/`function_result`, tipos `model_output`) foi montado a partir da documentação lida em 05/12/2026, que é parcial nesses pontos; se a chamada real falhar com erro de requisição, o primeiro suspeito é esse formato.
 - IA Parte 2: backend `npm test` 59/59 (9 novos em `test/agentTools.test.js`: declarações, validação, compactação, erros, rotas). Testado depois com dados reais pelo usuário (ver teste real abaixo).
@@ -172,6 +199,13 @@ Diagnóstico (2026-12-03), consultas diretas à CoinGecko com os tokens reais da
 
 Próximo passo do teste: colocar a chave em `backend/.env` (`COINGECKO_API_KEY=...`, arquivo fora do Git), reiniciar o backend e repetir o teste da rota `/portfolio` nas duas carteiras. Esperado na carteira de 76 tokens: `tokensPriced` próximo de 67 (varia com preço/valor), `warnings` vazio e `valueUsd` maior que o do SOL sozinho se os tokens tiverem valor.
 Resultado final: _a preencher._
+
+## Teste real do Verificador de segurança de tokens — CONCLUÍDO (2026-12-05)
+Carteira `YAJqXkPnL1RhudMERrUZ23ekVt891dL41GaYxcyZ5Bm` (99,2% concentrada no token ATLAS), `/wallet/:address/risks`:
+- Confirmado por chamada direta ao RPC (`getAccountInfo` no mint do ATLAS) que `mintAuthority` está ativa (`BVJESvrDeXZcSX5UVdK2Tt57Lur9gyakgCfdX45pVQ1V`) e `freezeAuthority` é `null`.
+- A rota do Blynt IA devolveu exatamente isso: alerta `MINT_AUTHORITY_ACTIVE` (severidade média, `exposurePct` 99,19%) presente na lista; nenhum `FREEZE_AUTHORITY_ACTIVE` (correto, pois está `null`); nenhum `MINT_CHECK_FAILED` (a checagem funcionou).
+- Agente de IA: pergunta "esse token é seguro? `EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v`" (mint do USDC) usou a ferramenta nova `check_token_safety` (chip "Segurança do token (on-chain)"), identificou as duas autoridades do USDC como ativas e explicou a diferença entre autoridade ativa e golpe, sem chamar de "golpe"/"scam", como instruído no prompt do sistema.
+- Observação durante o teste: o usuário inicialmente só tinha aplicado manualmente a correção isolada do `solana.js` (de quando o `npm run dev` quebrou); os outros 4 arquivos (`risk.js`, `agent/tools.js`, `agent/validation.js`, `config/agent.js`) só existiam no zip enviado e não tinham sido colados no projeto local, por isso o primeiro teste (carteira com ATLAS) não mostrou nenhum alerta novo e o agente não usou a ferramenta nova. Resolvido reenviando o conteúdo completo dos 5 arquivos (os 4 citados + o fix do `AlertCard.jsx`) para colar manualmente; o segundo teste confirmou tudo funcionando.
 
 ## Teste real dos riscos — CONCLUÍDO COM RESSALVAS (2026-12-03)
 Carteira `Bq1pvmrs49ks4DTy7ts5HDGoALaGhC81upSyZ9YttMLu`, `/risks`:
@@ -285,10 +319,12 @@ Frontend: `VITE_API_URL`.
 Windows + PowerShell; Node.js v26.14.0; projeto em `Desktop\Blynt AI\blynt-ia-bootstrap` (caminho com espaço: usar aspas no `cd`). Scripts do PowerShell liberados com `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
 
 ## Última tarefa concluída
-Tarefa 07 — Interface do frontend (Mercado, Carteira, Riscos). 
+Verificador de segurança de tokens (Solana) — testado de ponta a ponta pelo usuário em 05/12/2026 (ver "Teste real do Verificador de segurança de tokens").
 
 ## Próxima tarefa exata
-Aguardar o sinal do usuário. Opções: deploy na Vercel (`docs/DEPLOY.md`, exige GEMINI_API_KEY nas variáveis do projeto backend e atenção ao limite de uso do plano gratuito), revisar README/documentação para a entrega do hackathon, calibração do HHI (decisão pendente da Tarefa 06), teste real da Phantom.
+1. Próxima funcionalidade extra da lista: Simulador "e se" de carteira (simular trocas hipotéticas e recalcular concentração/HHI/alertas, sem transação real).
+2. Opcional (pode ficar para depois, é só polimento): aviso visual direto na tabela da página Carteira para tokens arriscados.
+3. Itens represados, sem pressa: deploy na Vercel (`docs/DEPLOY.md`), revisar README/documentação para a entrega do hackathon, calibração do HHI (decisão pendente da Tarefa 06), teste real da Phantom, conferir no Solscan os mints de mSOL/JitoSOL/WIF/PYTH/JTO/RAY/ORCA.
 
 ## Instruções para continuar
 1. Ler este arquivo; consultar `ARCHITECTURE.md` só se necessário.

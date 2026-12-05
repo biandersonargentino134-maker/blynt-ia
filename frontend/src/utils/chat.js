@@ -6,6 +6,7 @@ export const TOOL_LABELS = {
   get_market_prices: 'Preços de mercado',
   get_market_risks: 'Riscos de mercado',
   get_wallet_portfolio: 'Portfólio da carteira',
+  check_token_safety: 'Segurança do token (on-chain)',
   get_wallet_risks: 'Riscos da carteira',
 };
 

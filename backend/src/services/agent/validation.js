@@ -31,3 +31,10 @@ export function parseAddress(value) {
   }
   return value.trim();
 }
+
+export function parseMint(value) {
+  if (typeof value !== 'string' || !isValidAddress(value.trim())) {
+    throw new ToolArgError('"mint" deve ser o endereço do mint de um token Solana (base58, 32 bytes).');
+  }
+  return value.trim();
+}

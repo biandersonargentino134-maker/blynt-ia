@@ -17,14 +17,16 @@ const fakes = {
   getMarketRisks: async () => ({ fetchedAt: 'T', notFound: [], summary: { level: 'high' }, alerts: Array.from({ length: 35 }, (_, i) => alert(i)), coverage: {}, rules: { big: 1 }, disclaimer: 'd' }),
   getPortfolio: async (address) => ({ address, fetchedAt: 'T', totals: { valueUsd: 10 }, concentration: { top1Pct: 50 }, warnings: [], positions: Array.from({ length: 12 }, (_, i) => ({ type: 'TOKEN', symbol: `S${i}`, name: null, mint: `m${i}`, amount: 1, priceUsd: 1, change24hPct: 0, valueUsd: 1, sharePct: 1, volume24hUsd: 9, marketCapUsd: 9 })) }),
   getWalletRisks: async (address) => ({ address, fetchedAt: 'T', portfolio: { valueUsd: 10 }, summary: { level: 'none' }, alerts: [], coverage: {}, rules: {}, disclaimer: 'd', warnings: ['w'] }),
+  getTokenMintInfo: async (mint) => ({ mint, mintAuthority: 'Auth1111111111111111111111111111111111111', freezeAuthority: null, decimals: 6, supply: '1000', fetchedAt: 'T' }),
 };
 const tools = createTools(fakes);
 
-test('declarações têm nome, descrição e parâmetros; 4 ferramentas', () => {
+test('declarações têm nome, descrição e parâmetros; 5 ferramentas', () => {
   const decl = listToolDeclarations(tools);
-  assert.deepEqual(decl.map((d) => d.name), ['get_market_prices', 'get_market_risks', 'get_wallet_portfolio', 'get_wallet_risks']);
+  assert.deepEqual(decl.map((d) => d.name), ['get_market_prices', 'get_market_risks', 'get_wallet_portfolio', 'check_token_safety', 'get_wallet_risks']);
   for (const d of decl) { assert.ok(d.description.length > 20); assert.equal(d.parameters.type, 'object'); assert.equal(d.execute, undefined); }
   assert.deepEqual(decl[2].parameters.required, ['address']);
+  assert.deepEqual(decl[3].parameters.required, ['mint']);
 });
 
 test('parseAssetIds: padrão, normalização, lista inválida', () => {
@@ -65,6 +67,26 @@ test('portfólio: 10 posições, informa omitidas, sem volume/market cap', async
   assert.equal(r.data.positions[0].volume24hUsd, undefined);
 });
 
+test('check_token_safety: risky=true quando mintAuthority está ativa', async () => {
+  const r = await executeTool('check_token_safety', { mint: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v' }, tools);
+  assert.equal(r.ok, true);
+  assert.equal(r.data.risky, true);
+  assert.equal(r.data.mintAuthority, 'Auth1111111111111111111111111111111111111');
+  assert.equal(r.data.freezeAuthority, null);
+});
+
+test('check_token_safety: risky=false quando as duas autoridades estão nulas', async () => {
+  const safe = createTools({ ...fakes, getTokenMintInfo: async (mint) => ({ mint, mintAuthority: null, freezeAuthority: null, decimals: 9, fetchedAt: 'T' }) });
+  const r = await executeTool('check_token_safety', { mint: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v' }, safe);
+  assert.equal(r.data.risky, false);
+});
+
+test('check_token_safety: mint inválido retorna INVALID_ARGS', async () => {
+  const r = await executeTool('check_token_safety', { mint: 'abc' }, tools);
+  assert.equal(r.ok, false);
+  assert.equal(r.error.code, 'INVALID_ARGS');
+});
+
 test('wallet_risks traz portfolio e warnings', async () => {
   const r = await executeTool('get_wallet_risks', { address: ADDR }, tools);
   assert.equal(r.ok, true);
@@ -91,7 +113,7 @@ test('erros: ferramenta desconhecida, argumentos inválidos, falha do upstream, 
 
 test('rotas: GET /api/ai/tools e POST com ferramenta desconhecida / argumento inválido', async () => {
   const list = await (await fetch(`${base}/api/ai/tools`)).json();
-  assert.equal(list.tools.length, 4);
+  assert.equal(list.tools.length, 5);
   const nf = await fetch(`${base}/api/ai/tools/xyz`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
   assert.equal(nf.status, 404);
   const bad = await fetch(`${base}/api/ai/tools/get_wallet_risks`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ address: 'abc' }) });

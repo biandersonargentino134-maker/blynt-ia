@@ -9,7 +9,9 @@ const TOKEN_PROGRAMS = [
 ];
 
 const ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+const MINT_CACHE_TTL_MS = 5 * 60 * 1000;
 const cache = new Map();
+const mintCache = new Map();
 
 export class SolanaError extends Error {
   constructor(message, { status = 502, code = 'UPSTREAM_ERROR' } = {}) {
@@ -22,6 +24,7 @@ export class SolanaError extends Error {
 
 export function clearCache() {
   cache.clear();
+  mintCache.clear();
 }
 
 // Um endereço Solana é uma chave pública de 32 bytes codificada em base58.
@@ -142,4 +145,41 @@ export async function getWalletBalances(address) {
   };
   cache.set(address, { at: Date.now(), value });
   return { ...value, cached: false };
+}
+
+// Lê as autoridades de um mint (mintAuthority e freezeAuthority) direto da blockchain.
+// Se alguma delas ainda existir (não for null), o criador do token ainda pode
+// emitir novos tokens ou congelar contas — um sinal de risco/golpe.
+export async function getTokenMintInfo(mintAddress) {
+  const cached = mintCache.get(mintAddress);
+  if (cached && Date.now() - cached.at < MINT_CACHE_TTL_MS) {
+    return { ...cached.value, cached: true };
+  }
+
+  const result = await rpc('getAccountInfo', [mintAddress, { encoding: 'jsonParsed', commitment: 'confirmed' }]);
+  const parsed = result?.value?.data?.parsed;
+
+  if (!parsed || parsed.type !== 'mint' || !parsed.info) {
+    throw new SolanaError(`Conta de mint inválida ou não encontrada: ${mintAddress}`, {
+      status: 404,
+      code: 'MINT_NOT_FOUND',
+    });
+  }
+
+  const info = parsed.info;
+  const value = {
+    mint: mintAddress,
+    mintAuthority: info.mintAuthority ?? null,
+    freezeAuthority: info.freezeAuthority ?? null,
+    supply: info.supply ?? null,
+    decimals: typeof info.decimals === 'number' ? info.decimals : null,
+    fetchedAt: new Date().toISOString(),
+  };
+  mintCache.set(mintAddress, { at: Date.now(), value });
+  return { ...value, cached: false };
+}
+
+// true se o token ainda tiver mintAuthority ou freezeAuthority ativas (sinal de risco).
+export function isMintRisky(mintInfo) {
+  return Boolean(mintInfo?.mintAuthority) || Boolean(mintInfo?.freezeAuthority);
 }
