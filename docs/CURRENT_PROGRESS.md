@@ -3,9 +3,9 @@
 **Atualizado em:** 2026-12-03
 
 ## Fase atual
-Dia 9 — Agente de IA, Parte 3 (rota do agente com laço de ferramentas). CONCLUÍDA: testada com o Gemini simulado e com o Gemini real (05/12/2026). Tarefas 01 a 09 e Partes 1 a 3 da IA concluídas.
+Dia 9 — Agente de IA, Parte 4 (página do chat no frontend). CONCLUÍDA: 16 testes unitários, Chrome headless com API simulada e teste real no PC do usuário (relatado como "deu certo", sem detalhar cada item). Tarefas 01 a 09 e Partes 1 a 4 da IA concluídas; os 5 módulos estão implementados.
 
-Plano do agente (commits separados): Parte 1 provedor (concluída); Parte 2 ferramentas (concluída); Parte 3 rota do agente (concluída); Parte 4 interface do chat.
+Plano do agente (commits separados): Parte 1 provedor (concluída); Parte 2 ferramentas (concluída); Parte 3 rota do agente (concluída); Parte 4 interface do chat (concluída).
 
 ## Funcionalidades implementadas
 - Frontend (Tarefa 07):
@@ -24,7 +24,8 @@ Plano do agente (commits separados): Parte 1 provedor (concluída); Parte 2 ferr
   - **IA (Parte 1)**: `backend/src/services/ai/` (interface de provedor, `gemini.js`, fábrica `getAiProvider()`), `config/ai.js` e `routes/ai.js`. Rotas: `GET /api/ai/status` (provedor, modelo e se há chave; nunca mostra a chave) e `POST /api/ai/ping` (texto fixo, intervalo mínimo de 5 s, devolve resposta, latência e uso de tokens). Variáveis: `GEMINI_API_KEY` (ou `AI_API_KEY`), `GEMINI_MODEL` (padrão `gemini-3.5-flash-lite`), `AI_PROVIDER` (padrão `gemini`). Erros mapeados: sem chave (503), limite (429), chave/região (AI_AUTH), modelo inexistente, timeout 30 s, rede, bloqueio e resposta vazia.
   - **IA (Parte 2)**: `services/agent/tools.js` e `validation.js`. Ferramentas: `get_market_prices`, `get_market_risks`, `get_wallet_portfolio`, `get_wallet_risks`. Validam argumentos (IDs da CoinGecko, endereço Solana), reutilizam os serviços existentes e devolvem saída enxuta; erros viram `{ok:false,error:{code,message}}` sem lançar e sem vazar detalhes internos. Rotas de teste sem IA: `GET /api/ai/tools` e `POST /api/ai/tools/:name`.
   - **IA (Parte 3)**: `POST /api/ai/agent` com corpo `{ message, address?, history? }` → `{ answer, toolsUsed, usage, modelCalls, provider, model, latencyMs }`. Arquivos: `services/agent/agent.js` (laço), `config/agent.js` (limites e prompt do sistema), `routes/ai.js` (rota, limite por IP e execuções simultâneas), `services/ai/gemini.js` (novo `runTurn` via Interactions API sem estado; `generate`/ping continuam em `generateContent`). O prompt do sistema obriga o uso das ferramentas, proíbe inventar números e recomendação financeira, e recusa chave privada/frase secreta.
-  - Página Agente (chat) continua como placeholder (Parte 4).
+  - **Página Agente (Parte 4)** em `/agent`: campo de pergunta (Enter envia, Shift+Enter quebra linha, limite de 1000 caracteres com contador), sugestões de perguntas, indicador "pensando…" enquanto aguarda, respostas formatadas (parágrafos, listas, negrito, código) sem HTML cru, e chips "Dados consultados" com as ferramentas usadas em cada resposta (verde = ok, vermelho = falhou). Caixa para usar ou não a carteira informada (só o endereço público é enviado). Histórico das últimas 10 mensagens enviado ao backend, sem erros nem perguntas que falharam. Conversa guardada só na aba (`sessionStorage`), com botão "Limpar conversa". Mensagens claras para limite de uso (429), servidor sem chave (`AI_NOT_CONFIGURED`) e backend fora do ar.
+    - Arquivos: `pages/Agent.jsx`, `services/api.js` (`apiPost`, `askAgent`), `utils/chat.js`, `utils/markdown.js`, `test/chat.test.js`.
 - Backend:
   - `GET /api/health`.
   - `GET /api/market/prices?ids=...` (CoinGecko `/coins/markets`; cache 60 s).
@@ -133,6 +134,7 @@ backend/api/index.js  backend/vercel.json  frontend/vercel.json  docs/DEPLOY.md
 - CoinGecko `/simple/token_price/solana`: validada com chave Demo, direto e pela rota `/portfolio` (2026-12-03). Sem chave: 1 endereço funciona, 5 ou mais retornam 400 e há limite de ~5 chamadas/min (429). **Chave Demo é necessária para o portfólio.**
 
 ## Testes realizados
+- IA Parte 4: frontend `npm test` 16/16 (7 novos em `test/chat.test.js`: histórico, erros, markdown, HTML virando texto); `npm run build` OK. Chrome headless com a API do agente simulada: sugestões, indicador "pensando" com envio bloqueado, resposta com negrito/lista/chips (incluindo ferramenta que falhou), `<script>` exibido como texto sem executar, Enter e Shift+Enter, caixa da carteira (com e sem endereço), histórico sem erros, mensagens de 429 e de falta de chave, conversa mantida após recarregar, limpar conversa, limite de 1000 caracteres, sem rolagem horizontal em 390 px, sem erro de JS. O chat com o backend e o Gemini reais foi confirmado depois pelo usuário.
 - IA Parte 3: backend `npm test` 71/71 (12 novos em `test/agent.test.js`: validação do pedido, prompt, resposta direta, uma ferramenta, erros de ferramenta, limites de chamadas/ferramentas/tamanho, prazo, histórico, formato dos passos do Gemini, rota de ponta a ponta com Gemini simulado, 400/503/429). Chamada real de ferramentas com o Gemini confirmada depois pelo usuário (formato da Interactions API funcionou na primeira tentativa). O formato da Interactions API (`system_instruction` no topo, `user_input` com `content` em texto, passos `function_call`/`function_result`, tipos `model_output`) foi montado a partir da documentação lida em 05/12/2026, que é parcial nesses pontos; se a chamada real falhar com erro de requisição, o primeiro suspeito é esse formato.
 - IA Parte 2: backend `npm test` 59/59 (9 novos em `test/agentTools.test.js`: declarações, validação, compactação, erros, rotas). Testado depois com dados reais pelo usuário (ver teste real abaixo).
 - IA Parte 1: backend `npm test` 50/50 (10 novos em `test/ai.test.js`, com o Gemini simulado: chave no cabeçalho e fora da URL, modelo configurável, mapeamento de erros, ping e cooldown). Chamada real ao Gemini confirmada depois pelo usuário. O formato de requisição `generateContent` e o nome do modelo foram baseados na documentação lida em 04/12/2026, que descreve também uma Interactions API mais nova; se a chamada real falhar, o primeiro suspeito é o formato ou o modelo.
@@ -197,6 +199,16 @@ Calibração dos limiares (decisão pendente do usuário):
 ## Teste real do frontend — CONCLUÍDO (2026-12-03)
 O usuário rodou backend e frontend reais e confirmou que tudo funcionou perfeitamente. Não foram enviados detalhes por tela; em especial, não foi informado se o botão da Phantom foi testado com a extensão real (só foi testado com Phantom simulada pelo Claude).
 Pendente opcional: confirmar a Phantom real; layout em celular real.
+
+## Teste real da IA Parte 4 — CONCLUÍDO (resultado geral informado pelo usuário)
+Backend (`cd backend; npm run dev`) e frontend (`cd frontend; npm run dev`) ligados, abrir http://localhost:5173/agent.
+- [ ] Clicar numa sugestão ou digitar uma pergunta: aparece "pensando…" e depois a resposta com dados reais.
+- [ ] Os chips "Dados consultados" mostram as ferramentas usadas.
+- [ ] Com carteira informada (aba Carteira), "Riscos da minha carteira" usa o endereço.
+- [ ] Pergunta de acompanhamento ("e o solana?") mantém o contexto da conversa.
+- [ ] Recarregar mantém a conversa; "Limpar conversa" apaga.
+- [ ] Backend desligado: mensagem de conexão em vez de tela quebrada.
+Resultado (05/12/2026): usuário confirmou que o chat funcionou com backend e Gemini reais. Itens individuais da checklist (contexto de acompanhamento, backend desligado) não foram detalhados por ele.
 
 ## Teste real da IA Parte 3 — CONCLUÍDO
 Backend ligado e `GEMINI_API_KEY` no `backend/.env`. PowerShell (corpo enviado em UTF-8 para não quebrar acentos):
@@ -276,7 +288,7 @@ Windows + PowerShell; Node.js v26.14.0; projeto em `Desktop\Blynt AI\blynt-ia-bo
 Tarefa 07 — Interface do frontend (Mercado, Carteira, Riscos). 
 
 ## Próxima tarefa exata
-Parte 4: página Agente (chat) no frontend, com estado "pensando…", lista das ferramentas usadas e uso do endereço da carteira conectada. Decisão pendente herdada da Tarefa 06: calibração do HHI. Deploy na Vercel continua adiado (`docs/DEPLOY.md`).
+Aguardar o sinal do usuário. Opções: deploy na Vercel (`docs/DEPLOY.md`, exige GEMINI_API_KEY nas variáveis do projeto backend e atenção ao limite de uso do plano gratuito), revisar README/documentação para a entrega do hackathon, calibração do HHI (decisão pendente da Tarefa 06), teste real da Phantom.
 
 ## Instruções para continuar
 1. Ler este arquivo; consultar `ARCHITECTURE.md` só se necessário.

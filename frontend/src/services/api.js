@@ -36,3 +36,32 @@ export const getMarketRisks = (ids, options) =>
   apiGet(`/api/market/risks${ids ? `?ids=${encodeURIComponent(ids.join(','))}` : ''}`, options);
 export const getPortfolio = (address, options) => apiGet(`/api/wallet/${address}/portfolio`, options);
 export const getWalletRisks = (address, options) => apiGet(`/api/wallet/${address}/risks`, options);
+
+export async function apiPost(path, body, { signal } = {}) {
+  let res;
+  try {
+    res = await fetch(`${API_URL}${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal,
+    });
+  } catch (err) {
+    if (err.name === 'AbortError') throw err;
+    throw new ApiError('Não foi possível conectar ao servidor. Verifique se o backend está rodando.', { code: 'NETWORK' });
+  }
+  let data = null;
+  try {
+    data = await res.json();
+  } catch {
+    // resposta sem JSON
+  }
+  if (!res.ok) {
+    throw new ApiError(data?.error ?? `Erro ${res.status} ao consultar o servidor.`, { status: res.status, code: data?.code ?? null });
+  }
+  return data;
+}
+
+// message: texto da pergunta; address: carteira pública opcional; history: [{ role: 'user'|'assistant', text }]
+export const askAgent = ({ message, address, history }, options) =>
+  apiPost('/api/ai/agent', { message, ...(address ? { address } : {}), ...(history?.length ? { history } : {}) }, options);
