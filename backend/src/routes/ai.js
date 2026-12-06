@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { getAiProvider, AIError } from '../services/ai/index.js';
 import { listToolDeclarations, executeTool } from '../services/agent/tools.js';
 import { runAgent, parseAgentRequest, AgentInputError } from '../services/agent/agent.js';
+import { explainAlert, parseExplainAlertRequest, ExplainAlertInputError } from '../services/ai/explainAlert.js';
 import { AGENT_LIMITS } from '../config/agent.js';
 
 const router = Router();
@@ -97,6 +98,38 @@ router.post('/agent', async (req, res, next) => {
     try {
       const started = Date.now();
       const result = await runAgent(input, { provider });
+      res.json({ ...result, latencyMs: Date.now() - started });
+    } finally {
+      running -= 1;
+    }
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /api/ai/explain-alert  { alert }
+// Explica um alerta já estruturado (vindo do histórico de alertas do frontend) em linguagem simples.
+// Não usa ferramentas: é uma única chamada à IA com os dados do próprio alerta.
+router.post('/explain-alert', async (req, res, next) => {
+  try {
+    let alert;
+    try {
+      alert = parseExplainAlertRequest(req.body);
+    } catch (err) {
+      if (err instanceof ExplainAlertInputError) return res.status(400).json({ error: err.message, code: 'INVALID_REQUEST' });
+      throw err;
+    }
+    const provider = getAiProvider();
+    if (!checkRate(req.ip)) {
+      throw new AIError('Muitas perguntas em pouco tempo. Aguarde um minuto.', { status: 429, code: 'AGENT_RATE_LIMIT' });
+    }
+    if (running >= AGENT_LIMITS.maxConcurrentRuns) {
+      throw new AIError('O agente está ocupado. Tente novamente em instantes.', { status: 429, code: 'AGENT_BUSY' });
+    }
+    running += 1;
+    try {
+      const started = Date.now();
+      const result = await explainAlert(alert, { provider });
       res.json({ ...result, latencyMs: Date.now() - started });
     } finally {
       running -= 1;

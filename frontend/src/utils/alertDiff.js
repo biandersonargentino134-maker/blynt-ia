@@ -8,6 +8,10 @@ export function toSnapshot(alerts) {
     snapshot[a.id] = {
       severity: a.severity, title: a.title, description: a.description,
       value: a.value, unit: a.unit, period: a.period,
+      // Campos extras guardados só para o botão "Explicar" (IA) poder montar o pedido depois;
+      // não afetam a comparação entre verificações (feita por severidade, acima).
+      indicator: a.indicator, threshold: a.threshold, criterion: a.criterion,
+      rule: a.rule, subject: a.subject, exposurePct: a.exposurePct,
     };
   }
   return snapshot;

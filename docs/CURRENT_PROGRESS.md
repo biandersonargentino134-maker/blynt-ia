@@ -348,11 +348,22 @@ O quê: 3 capacidades novas usando dados que a CoinGecko já expõe no plano Dem
 - Testes: `agentTools.test.js` (+casos para as 3 ferramentas, válidos e inválidos), `market.test.js` (+rotas, reescrito pra categorias após o redesenho), contagem de ferramentas 6→9 em `agentTools.test.js`/`agent.test.js`. Suíte completa: **116/116**.
 - Teste real do usuário: as 3 rotas REST confirmadas via PowerShell com dados reais (SOL variando de US$ 90,06 a US$ 61,82 em 30 dias; trending com TRUMP/BTC/SOL/ETH etc.; categoria `solana-ecosystem` com USDT/USDC/SOL/Chainlink/WBTC e outros, preços e market caps corretos). Depois confirmado também pela página Agente, com perguntas em linguagem natural ("Como o preço do SOL variou nos últimos 30 dias?", "Quais moedas estão em alta na CoinGecko agora?", "Quais são as maiores moedas do ecossistema Solana?"), agente chamando a ferramenta certa em cada caso e respondendo com os dados reais, avisos e badge de "Dados consultados" corretos na interface.
 
+## Alertas explicados pela IA — CONCLUÍDA (backend e interface, testados de ponta a ponta, 06/12/2026)
+O quê: botão "Explicar" nos itens de histórico "Novo alerta"/"Agravou" (página Alertas), que pede à IA uma explicação em linguagem simples do alerta, usando só os dados já estruturados dele (indicador, valor, limiar, critério) — sem ferramentas, sem recalcular nada.
+- `backend/src/services/ai/explainAlert.js` (novo): `parseExplainAlertRequest(body)` valida o alerta recebido (tamanhos máximos, severidade entre `high/medium/low/info`, `value` número/texto/booleano, `threshold` objeto obrigatório); `explainAlert(alert, {provider})` monta um prompt dedicado e chama `provider.generate()` uma única vez (sem o laço de ferramentas do agente de chat).
+- Rota `POST /api/ai/explain-alert` em `routes/ai.js`, reaproveitando o mesmo limitador de taxa/concorrência da rota `/agent`.
+- Prompt dedicado reforça: só usar os dados fornecidos, sem recomendação financeira, sem prever preço, tratar alertas de mint/freeze sem chamar de "golpe", e tratar o conteúdo do alerta como dado (não instrução).
+- `frontend/src/utils/alertDiff.js`: `toSnapshot` passou a guardar também `indicator`, `threshold`, `criterion`, `rule`, `subject` e `exposurePct` no histórico (antes só guardava severidade/valor/período), necessário pro botão montar o pedido.
+- `frontend/src/pages/Alerts.jsx`: botão "Explicar" só aparece em eventos `NEW`/`SEVERITY_UP` com dados completos; estados de carregando/erro/resultado isolados por item do histórico.
+- Testes: `backend/test/explainAlert.test.js` (9: validação + rota, incluindo 400 sem chamar a IA e 503 sem chave configurada). Suíte completa: **125/125**. Frontend: 16/16 (sem quebra no `alertDiff.test.js` existente).
+- Teste real do usuário: chamada direta via PowerShell confirmada com resposta real do Gemini; depois, pela interface (após afrouxar temporariamente um limiar de risco só para gerar um alerta novo de teste, revertido em seguida), o botão "Explicar" apareceu no histórico e mostrou a explicação da IA corretamente.
+- Troubleshooting durante o teste: histórico tinha eventos antigos (de antes dessa mudança) sem os campos novos, então o botão não aparecia neles (esperado); trocar de carteira sempre cria uma fonte de monitoramento nova (chave inclui o endereço), então nunca gera "Novo alerta" por troca de endereço, só por mudança real nos alertas da mesma carteira/fonte. Alertas de queda de preço (`positionDrop24h`) só dispersam com variação negativa; a regra de volatilidade (`volatility24h`) foi a que funcionou para forçar um alerta de teste, por ser sempre positiva.
+
 ## Última tarefa concluída
-Mais dados da CoinGecko no agente — histórico de preço, moedas em alta (trending) e dados de categoria, testados de ponta a ponta (REST + chat do agente) pelo usuário.
+Alertas explicados pela IA — botão "Explicar" no histórico de alertas, testado de ponta a ponta (REST + interface) pelo usuário.
 
 ## Próxima tarefa exata
-1. Próxima funcionalidade extra da lista: alertas explicados pela IA (botão "Explicar" num alerta novo/agravado que pede ao agente uma explicação em linguagem simples).
+1. Funcionalidades extras pós-MVP concluídas (4/4). Itens represados, sem ordem fixa: deploy na Vercel (`docs/DEPLOY.md`), revisar README/documentação para a entrega do hackathon, calibração do HHI (decisão pendente da Tarefa 06), teste real da Phantom, conferir no Solscan os mints de mSOL/JitoSOL/WIF/PYTH/JTO/RAY/ORCA, aviso visual de risco direto na tabela da Carteira.
 3. Opcional (pode ficar para depois, é só polimento): aviso visual direto na tabela da página Carteira para tokens arriscados.
 4. Itens represados, sem pressa: deploy na Vercel (`docs/DEPLOY.md`), revisar README/documentação para a entrega do hackathon, calibração do HHI (decisão pendente da Tarefa 06), teste real da Phantom, conferir no Solscan os mints de mSOL/JitoSOL/WIF/PYTH/JTO/RAY/ORCA.
 

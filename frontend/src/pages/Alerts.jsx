@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMonitor } from '../context/MonitorContext.jsx';
 import { useWallet } from '../context/WalletContext.jsx';
@@ -5,6 +6,7 @@ import { PageHeader, Card, Notice } from '../components/ui.jsx';
 import { SeverityBadge } from '../components/AlertCard.jsx';
 import { INTERVAL_OPTIONS } from '../utils/monitorStorage.js';
 import { formatDateTime, formatTime, shortAddress } from '../utils/format.js';
+import { explainAlert, ApiError } from '../services/api.js';
 
 const SEVERITY_OPTIONS = [
   { value: 'high', label: 'Somente altos' },
@@ -32,6 +34,62 @@ function Toggle({ checked, onChange, label, id }) {
   );
 }
 
+// Explicável só quando dá pra montar um alerta estruturado completo (indicator/threshold/criterion
+// vieram junto no snapshot) e o evento é um alerta novo ou que piorou — não faz sentido "explicar"
+// um alerta resolvido ou a linha de base inicial.
+function canExplain(entry) {
+  return (entry.type === 'NEW' || entry.type === 'SEVERITY_UP') && entry.indicator && entry.threshold && entry.criterion;
+}
+
+function ExplainButton({ entry }) {
+  const [state, setState] = useState({ status: 'idle', text: '', error: '' });
+
+  async function handleExplain() {
+    setState({ status: 'loading', text: '', error: '' });
+    try {
+      const alert = {
+        title: entry.title, description: entry.description, severity: entry.severity,
+        indicator: entry.indicator, value: entry.value, unit: entry.unit, threshold: entry.threshold,
+        period: entry.period, criterion: entry.criterion, rule: entry.rule, subject: entry.subject,
+        exposurePct: entry.exposurePct,
+      };
+      const res = await explainAlert(alert);
+      setState({ status: 'done', text: res.explanation, error: '' });
+    } catch (err) {
+      const msg = err instanceof ApiError ? err.message : 'Não foi possível explicar este alerta agora.';
+      setState({ status: 'error', text: '', error: msg });
+    }
+  }
+
+  if (state.status === 'idle') {
+    return (
+      <button
+        onClick={handleExplain}
+        className="mt-2 rounded-lg border border-line px-2.5 py-1 text-xs text-muted hover:border-neon hover:text-neon"
+      >
+        Explicar
+      </button>
+    );
+  }
+  if (state.status === 'loading') {
+    return <p className="mt-2 text-xs text-muted">Pedindo explicação à IA…</p>;
+  }
+  if (state.status === 'error') {
+    return (
+      <div className="mt-2">
+        <Notice tone="warn">{state.error}</Notice>
+        <button onClick={handleExplain} className="mt-1 text-xs text-muted hover:text-neon">Tentar de novo</button>
+      </div>
+    );
+  }
+  return (
+    <div className="mt-2 rounded-lg border border-line bg-surface-2 p-3 text-sm">
+      <p className="mb-1 text-xs uppercase tracking-wide text-muted">Explicação da IA</p>
+      <p>{state.text}</p>
+    </div>
+  );
+}
+
 function HistoryItem({ entry }) {
   const ev = EVENT[entry.type] ?? EVENT.BASELINE;
   const detail = entry.type === 'SEVERITY_UP' || entry.type === 'SEVERITY_DOWN'
@@ -47,6 +105,7 @@ function HistoryItem({ entry }) {
           <span className="text-sm font-medium">{entry.title}</span>
         </div>
         <p className="mt-1 text-sm text-muted">{entry.description}</p>
+        {canExplain(entry) && <ExplainButton entry={entry} />}
       </div>
       {entry.type !== 'BASELINE' && <div className="shrink-0"><SeverityBadge severity={entry.severity} /></div>}
     </li>

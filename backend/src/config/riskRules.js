@@ -10,7 +10,7 @@ export const RISK_RULES = {
   // Mercado (ativos individuais)
   assetDrop24h: { medium: -10, high: -20 },
   assetDrop7d: { medium: -20, high: -35 },
-  volatility24h: { medium: 15, high: 30 },        // (máxima - mínima) / mínima, em %
+  volatility24h: { medium: 15, high: 30 },       // (máxima - mínima) / mínima, em %
   turnover: { medium: 0.5, high: 1 },             // volume 24h / market cap
 };
 

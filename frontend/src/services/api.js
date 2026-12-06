@@ -69,3 +69,7 @@ export const askAgent = ({ message, address, history }, options) =>
 // from/to: "SOL", o mint de um token da carteira, ou (só "to") um ID da CoinGecko. percent: 1 a 100.
 export const simulateSwap = (address, { from, to, percent }, options) =>
   apiPost(`/api/wallet/${address}/simulate-swap`, { from, to, percent }, options);
+
+// alert: o alerta estruturado (título, descrição, indicador, valor, limiar, critério etc.).
+export const explainAlert = (alert, options) =>
+  apiPost('/api/ai/explain-alert', { alert }, options);
