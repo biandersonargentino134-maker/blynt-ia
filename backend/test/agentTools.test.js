@@ -4,6 +4,7 @@ import app from '../src/app.js';
 import { createTools, listToolDeclarations, executeTool } from '../src/services/agent/tools.js';
 import { parseAssetIds, parseAddress, ToolArgError } from '../src/services/agent/validation.js';
 import { CoinGeckoError } from '../src/services/coingecko.js';
+import { SimulationError } from '../src/services/simulate.js';
 import { DEFAULT_ASSET_IDS } from '../src/config/assets.js';
 
 const server = app.listen(0);
@@ -18,12 +19,18 @@ const fakes = {
   getPortfolio: async (address) => ({ address, fetchedAt: 'T', totals: { valueUsd: 10 }, concentration: { top1Pct: 50 }, warnings: [], positions: Array.from({ length: 12 }, (_, i) => ({ type: 'TOKEN', symbol: `S${i}`, name: null, mint: `m${i}`, amount: 1, priceUsd: 1, change24hPct: 0, valueUsd: 1, sharePct: 1, volume24hUsd: 9, marketCapUsd: 9 })) }),
   getWalletRisks: async (address) => ({ address, fetchedAt: 'T', portfolio: { valueUsd: 10 }, summary: { level: 'none' }, alerts: [], coverage: {}, rules: {}, disclaimer: 'd', warnings: ['w'] }),
   getTokenMintInfo: async (mint) => ({ mint, mintAuthority: 'Auth1111111111111111111111111111111111111', freezeAuthority: null, decimals: 6, supply: '1000', fetchedAt: 'T' }),
+  simulateSwap: async (portfolio, { from, to, percent }) => ({
+    swap: { from: { key: from, symbol: from, mint: null }, to: { key: to, symbol: to, mint: null, isNew: false }, percent, amountUsd: 1, totalValueUsd: 10 },
+    before: { concentration: { key: from, symbol: from, pct: 90 }, hhi: 8100, summary: { level: 'high' }, alerts: Array.from({ length: 32 }, (_, i) => alert(i)) },
+    after: { concentration: { key: from, symbol: from, pct: 70 }, hhi: 5000, summary: { level: 'medium' }, alerts: [] },
+    disclaimer: 'd',
+  }),
 };
 const tools = createTools(fakes);
 
 test('declarações têm nome, descrição e parâmetros; 5 ferramentas', () => {
   const decl = listToolDeclarations(tools);
-  assert.deepEqual(decl.map((d) => d.name), ['get_market_prices', 'get_market_risks', 'get_wallet_portfolio', 'check_token_safety', 'get_wallet_risks']);
+  assert.deepEqual(decl.map((d) => d.name), ['get_market_prices', 'get_market_risks', 'get_wallet_portfolio', 'check_token_safety', 'get_wallet_risks', 'simulate_wallet_swap']);
   for (const d of decl) { assert.ok(d.description.length > 20); assert.equal(d.parameters.type, 'object'); assert.equal(d.execute, undefined); }
   assert.deepEqual(decl[2].parameters.required, ['address']);
   assert.deepEqual(decl[3].parameters.required, ['mint']);
@@ -94,6 +101,29 @@ test('wallet_risks traz portfolio e warnings', async () => {
   assert.equal(r.data.portfolio.valueUsd, 10);
 });
 
+test('simulate_wallet_swap: devolve swap, before/after compactados e disclaimer', async () => {
+  const r = await executeTool('simulate_wallet_swap', { address: ADDR, from: 'SOL', to: 'usd-coin', percent: 30 }, tools);
+  assert.equal(r.ok, true);
+  assert.equal(r.data.swap.percent, 30);
+  assert.equal(r.data.before.concentration.pct, 90);
+  assert.equal(r.data.after.hhi, 5000);
+  assert.ok(r.data.before.alerts.length <= 30); // compactAlerts corta em MAX_ALERTS
+  assert.equal(r.data.disclaimer, 'd');
+});
+
+test('simulate_wallet_swap: endereço inválido retorna INVALID_ARGS sem chamar simulateSwap', async () => {
+  const r = await executeTool('simulate_wallet_swap', { address: 'x', from: 'SOL', to: 'usd-coin', percent: 30 }, tools);
+  assert.equal(r.ok, false);
+  assert.equal(r.error.code, 'INVALID_ARGS');
+});
+
+test('simulate_wallet_swap: erro de simulação (ex.: ativo não encontrado) vira código próprio', async () => {
+  const bad = createTools({ ...fakes, simulateSwap: async () => { throw new SimulationError('não achei', { code: 'FROM_NOT_FOUND' }); } });
+  const r = await executeTool('simulate_wallet_swap', { address: ADDR, from: 'SOL', to: 'usd-coin', percent: 30 }, bad);
+  assert.equal(r.ok, false);
+  assert.equal(r.error.code, 'FROM_NOT_FOUND');
+});
+
 test('erros: ferramenta desconhecida, argumentos inválidos, falha do upstream, falha inesperada', async () => {
   assert.equal((await executeTool('nao_existe', {}, tools)).error.code, 'TOOL_NOT_FOUND');
   assert.equal((await executeTool('get_wallet_risks', { address: 'x' }, tools)).error.code, 'INVALID_ARGS');
@@ -113,7 +143,7 @@ test('erros: ferramenta desconhecida, argumentos inválidos, falha do upstream, 
 
 test('rotas: GET /api/ai/tools e POST com ferramenta desconhecida / argumento inválido', async () => {
   const list = await (await fetch(`${base}/api/ai/tools`)).json();
-  assert.equal(list.tools.length, 5);
+  assert.equal(list.tools.length, 6);
   const nf = await fetch(`${base}/api/ai/tools/xyz`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
   assert.equal(nf.status, 404);
   const bad = await fetch(`${base}/api/ai/tools/get_wallet_risks`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ address: 'abc' }) });

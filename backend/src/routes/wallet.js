@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { getWalletBalances, isValidAddress } from '../services/solana.js';
 import { getPortfolio } from '../services/portfolio.js';
 import { getWalletRisks } from '../services/risk.js';
+import { simulateSwap } from '../services/simulate.js';
 
 const router = Router();
 
@@ -33,6 +34,18 @@ router.get('/:address/risks', async (req, res) => {
   }
   const data = await getWalletRisks(address);
   res.json({ source: 'blynt-risk-rules', network: 'mainnet-beta', currency: 'usd', ...data });
+});
+
+// POST /api/wallet/:address/simulate-swap { from, to, percent }
+router.post('/:address/simulate-swap', async (req, res) => {
+  const { address } = req.params;
+  if (!isValidAddress(address)) {
+    return res.status(400).json({ error: 'Endereço Solana inválido.' });
+  }
+  const { from, to, percent } = req.body ?? {};
+  const portfolio = await getPortfolio(address);
+  const result = await simulateSwap(portfolio, { from, to, percent });
+  res.json({ source: 'blynt-simulate', address, ...result });
 });
 
 export default router;

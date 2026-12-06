@@ -7,6 +7,7 @@ import aiRouter from './routes/ai.js';
 import { CoinGeckoError } from './services/coingecko.js';
 import { SolanaError } from './services/solana.js';
 import { AIError } from './services/ai/errors.js';
+import { SimulationError } from './services/simulate.js';
 
 const app = express();
 
@@ -25,7 +26,7 @@ app.use((req, res) => {
 // Tratamento centralizado de erros
 // eslint-disable-next-line no-unused-vars
 app.use((err, req, res, next) => {
-  if (err instanceof CoinGeckoError || err instanceof SolanaError || err instanceof AIError) {
+  if (err instanceof CoinGeckoError || err instanceof SolanaError || err instanceof AIError || err instanceof SimulationError) {
     return res.status(err.status).json({ error: err.message, code: err.code });
   }
   console.error(err);

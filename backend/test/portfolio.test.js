@@ -178,3 +178,48 @@ test('rota /portfolio: endereço inválido retorna 400 sem consultar nada', asyn
   assert.equal(r.status, 400);
   assert.equal(cgUrls.length, 0);
 });
+
+// ---------- rota /simulate-swap ----------
+const postSim = (body) => realFetch(`${base}/api/wallet/${ADDR}/simulate-swap`, {
+  method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+});
+
+test('rota /simulate-swap: troca para um ativo já na carteira (MintX)', async () => {
+  const r = await postSim({ from: 'SOL', to: 'MintX', percent: 50 });
+  const j = await r.json();
+  assert.equal(r.status, 200);
+  assert.equal(j.source, 'blynt-simulate');
+  assert.equal(j.swap.from.key, 'SOL');
+  assert.equal(j.swap.to.key, 'MintX');
+  assert.equal(j.swap.to.isNew, false);
+  assert.equal(j.swap.amountUsd, 100); // 50% de 200 (2 SOL * 100)
+  assert.ok(j.after.concentration.pct < j.before.concentration.pct);
+});
+
+test('rota /simulate-swap: troca para um ativo fora da carteira (busca na CoinGecko)', async () => {
+  cgHandler = (u) => {
+    if (u.includes('/coins/markets') && u.includes('ids=usd-coin')) {
+      return { body: [{ id: 'usd-coin', symbol: 'usdc', name: 'USD Coin', current_price: 1, price_change_percentage_24h_in_currency: 0 }] };
+    }
+    return okCg(u);
+  };
+  const r = await postSim({ from: 'SOL', to: 'usd-coin', percent: 25 });
+  const j = await r.json();
+  assert.equal(r.status, 200);
+  assert.equal(j.swap.to.key, 'usd-coin');
+  assert.equal(j.swap.to.isNew, true);
+});
+
+test('rota /simulate-swap: corpo inválido retorna 400 com o código do erro', async () => {
+  const r = await postSim({ from: 'SOL', percent: 10 }); // sem "to"
+  const j = await r.json();
+  assert.equal(r.status, 400);
+  assert.equal(j.code, 'INVALID_TO');
+});
+
+test('rota /simulate-swap: endereço inválido retorna 400 sem consultar nada', async () => {
+  const r = await realFetch(`${base}/api/wallet/abc/simulate-swap`, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ from: 'SOL', to: 'MintX', percent: 10 }),
+  });
+  assert.equal(r.status, 400);
+});

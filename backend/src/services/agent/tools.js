@@ -2,6 +2,7 @@ import { getMarkets, CoinGeckoError } from '../coingecko.js';
 import { getPortfolio } from '../portfolio.js';
 import { getMarketRisks, getWalletRisks } from '../risk.js';
 import { getTokenMintInfo, isMintRisky, SolanaError } from '../solana.js';
+import { simulateSwap, SimulationError } from '../simulate.js';
 import { parseAssetIds, parseAddress, parseMint, ToolArgError } from './validation.js';
 
 const MAX_POSITIONS = 10;
@@ -39,7 +40,7 @@ function compactRisks(risks) {
 // Cada ferramenta: declaração neutra (nome, descrição, parâmetros) + execução com argumentos validados.
 // `deps` permite trocar os serviços nos testes.
 export function createTools(deps = {}) {
-  const svc = { getMarkets, getPortfolio, getMarketRisks, getWalletRisks, getTokenMintInfo, ...deps };
+  const svc = { getMarkets, getPortfolio, getMarketRisks, getWalletRisks, getTokenMintInfo, simulateSwap, ...deps };
   return [
     {
       name: 'get_market_prices',
@@ -110,6 +111,32 @@ export function createTools(deps = {}) {
         return { address: r.address, portfolio: r.portfolio, ...compactRisks(r) };
       },
     },
+    {
+      name: 'simulate_wallet_swap',
+      description: 'Simula hipoteticamente trocar uma parte do valor de um ativo por outro na carteira (ex.: "e se eu trocasse 30% do SOL por USDC?"), SEM executar nenhuma transação real. Recalcula concentração, índice HHI e alertas de risco antes/depois para comparação. "from" e "to" podem ser "SOL" ou o mint de um token já presente na carteira; "to" também pode ser um ID da CoinGecko (ex.: "usd-coin") para simular entrar num ativo que a carteira ainda não tem.',
+      parameters: {
+        type: 'object',
+        properties: {
+          address: ADDRESS_PARAM,
+          from: { type: 'string', description: '"SOL" ou o mint de um token já presente na carteira, a ser reduzido.' },
+          to: { type: 'string', description: '"SOL", o mint de um token já presente na carteira, ou um ID da CoinGecko (ex.: "usd-coin"), a ser aumentado.' },
+          percent: { type: 'number', description: 'Percentual (1 a 100) do valor do ativo "from" a ser trocado.' },
+        },
+        required: ['address', 'from', 'to', 'percent'],
+      },
+      async execute(args) {
+        const address = parseAddress(args.address);
+        const portfolio = await svc.getPortfolio(address);
+        const result = await svc.simulateSwap(portfolio, { from: args.from, to: args.to, percent: args.percent }, { getMarkets: svc.getMarkets });
+        return {
+          address,
+          swap: result.swap,
+          before: { ...result.before, alerts: compactAlerts(result.before.alerts) },
+          after: { ...result.after, alerts: compactAlerts(result.after.alerts) },
+          disclaimer: result.disclaimer,
+        };
+      },
+    },
   ];
 }
 
@@ -131,7 +158,9 @@ export async function executeTool(name, args, tools = defaultTools) {
     return { ok: true, data: await tool.execute(args) };
   } catch (err) {
     if (err instanceof ToolArgError) return { ok: false, error: { code: 'INVALID_ARGS', message: err.message } };
-    if (err instanceof CoinGeckoError || err instanceof SolanaError) return { ok: false, error: { code: err.code, message: err.message } };
+    if (err instanceof CoinGeckoError || err instanceof SolanaError || err instanceof SimulationError) {
+      return { ok: false, error: { code: err.code, message: err.message } };
+    }
     console.error(`[agent-tool:${name}]`, err);
     return { ok: false, error: { code: 'TOOL_FAILED', message: 'Falha inesperada ao executar a ferramenta.' } };
   }

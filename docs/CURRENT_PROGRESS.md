@@ -318,13 +318,25 @@ Frontend: `VITE_API_URL`.
 ## Ambiente do usuário
 Windows + PowerShell; Node.js v26.14.0; projeto em `Desktop\Blynt AI\blynt-ia-bootstrap` (caminho com espaço: usar aspas no `cd`). Scripts do PowerShell liberados com `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
 
+## Simulador "e se" de carteira — backend e agente CONCLUÍDOS (testados de ponta a ponta, 06/12/2026)
+O quê: simular trocar uma % do valor de um ativo (SOL ou mint já na carteira) por outro (idem, ou um ID da CoinGecko pra ativo novo), sem nenhuma transação real, recalculando concentração, HHI e alertas de risco antes/depois.
+- `backend/src/services/simulate.js` (novo): `simulateSwap(portfolio, {from,to,percent})`, reaproveita `groupPositions`/`evaluateWalletRisks` de `risk.js`.
+- Rota `POST /api/wallet/:address/simulate-swap`.
+- Ferramenta do agente `simulate_wallet_swap({address,from,to,percent})` em `services/agent/tools.js`; instrução nova no prompt do sistema (`config/agent.js`) deixando claro que é hipotético.
+- Testes: `test/simulate.test.js` (9, função pura), rota em `test/portfolio.test.js` (4), ferramenta em `test/agentTools.test.js` (3) + contagem de ferramentas atualizada (5→6) em `agentTools.test.js`/`agent.test.js`. Suíte completa: **105/105**.
+- Teste real do usuário: endpoint HTTP confirmado (concentração 94,06%→65,84%, HHI 8.864→5.148, alertas recalculados certinho) e teste real pela página Agente (pergunta em linguagem natural, agente chamou `simulate_wallet_swap` sozinho e respondeu corretamente, com disclaimer).
+- Troubleshooting: o nome do arquivo `agent.js` é ambíguo (existe `config/agent.js` e `services/agent/agent.js`); o usuário colou o conteúdo do primeiro por cima do segundo e quebrou o backend (`AgentInputError` não exportado). Corrigido reenviando o conteúdo original de `services/agent/agent.js`. **Lição:** ao enviar arquivos com nomes repetidos em pastas diferentes, deixar o destino completo bem explícito.
+
+**Pendente (única parte que falta do simulador):** interface visual — formulário na página Carteira ou Riscos pra fazer a simulação sem precisar do chat.
+
 ## Última tarefa concluída
-Verificador de segurança de tokens (Solana) — testado de ponta a ponta pelo usuário em 05/12/2026 (ver "Teste real do Verificador de segurança de tokens").
+Simulador "e se" de carteira — backend e ferramenta do agente (ver seção acima). Falta a interface visual.
 
 ## Próxima tarefa exata
-1. Próxima funcionalidade extra da lista: Simulador "e se" de carteira (simular trocas hipotéticas e recalcular concentração/HHI/alertas, sem transação real).
-2. Opcional (pode ficar para depois, é só polimento): aviso visual direto na tabela da página Carteira para tokens arriscados.
-3. Itens represados, sem pressa: deploy na Vercel (`docs/DEPLOY.md`), revisar README/documentação para a entrega do hackathon, calibração do HHI (decisão pendente da Tarefa 06), teste real da Phantom, conferir no Solscan os mints de mSOL/JitoSOL/WIF/PYTH/JTO/RAY/ORCA.
+1. Interface visual do Simulador "e se" de carteira (formulário escolher ativo de origem/destino + percentual, mostrar comparação antes/depois).
+2. Depois dele, próximas funcionalidades extras da lista: mais dados da CoinGecko no agente (histórico de preço, trending, categorias) e alertas explicados pela IA (botão "Explicar").
+3. Opcional (pode ficar para depois, é só polimento): aviso visual direto na tabela da página Carteira para tokens arriscados.
+4. Itens represados, sem pressa: deploy na Vercel (`docs/DEPLOY.md`), revisar README/documentação para a entrega do hackathon, calibração do HHI (decisão pendente da Tarefa 06), teste real da Phantom, conferir no Solscan os mints de mSOL/JitoSOL/WIF/PYTH/JTO/RAY/ORCA.
 
 ## Instruções para continuar
 1. Ler este arquivo; consultar `ARCHITECTURE.md` só se necessário.

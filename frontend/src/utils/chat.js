@@ -8,6 +8,7 @@ export const TOOL_LABELS = {
   get_wallet_portfolio: 'Portfólio da carteira',
   check_token_safety: 'Segurança do token (on-chain)',
   get_wallet_risks: 'Riscos da carteira',
+  simulate_wallet_swap: 'Simulação "e se" de troca',
 };
 
 // Histórico enviado ao backend: só perguntas e respostas, as últimas 10, sem a pergunta atual.
