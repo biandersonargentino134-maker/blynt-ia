@@ -1,21 +1,28 @@
 import { Outlet } from 'react-router-dom';
-import Sidebar, { MobileNav, Logo } from './Sidebar.jsx';
+import { Logo, TopNav, MobileNav, ThemeToggle } from './Sidebar.jsx';
 import ApiStatus from './ApiStatus.jsx';
 import MonitorBadge from './MonitorBadge.jsx';
+import MarketSpectrum from './MarketSpectrum.jsx';
 
 export default function Layout() {
   return (
-    <div className="flex min-h-screen">
-      <Sidebar />
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex items-center justify-between border-b border-line px-5 py-3">
-          <div className="md:hidden"><Logo /></div>
-          <div className="ml-auto flex items-center gap-2"><MonitorBadge /><ApiStatus /></div>
-        </header>
-        <main className="flex-1 px-5 py-8 pb-24 md:px-10 md:pb-8">
-          <Outlet />
-        </main>
-      </div>
+    <div className="flex min-h-screen flex-col">
+      <header className="sticky top-0 z-20 border-b border-line bg-bg/90 backdrop-blur">
+        <div aria-hidden="true" className="h-[3px]" style={{ background: 'linear-gradient(90deg, #9945ff, #00d4ff 50%, #14f195)' }} />
+        <div className="mx-auto flex h-14 max-w-7xl items-center gap-6 px-4 md:px-8">
+          <Logo />
+          <TopNav />
+          <div className="ml-auto flex items-center gap-2">
+            <MonitorBadge />
+            <ApiStatus />
+            <ThemeToggle />
+          </div>
+        </div>
+      </header>
+      <MarketSpectrum />
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 pb-24 md:px-8 md:pb-12">
+        <Outlet />
+      </main>
       <MobileNav />
     </div>
   );

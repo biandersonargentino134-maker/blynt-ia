@@ -2,16 +2,17 @@ import { useState } from 'react';
 import { formatPct } from '../utils/format.js';
 
 export function Card({ children, className = '' }) {
-  return <div className={`rounded-xl border border-line bg-surface ${className}`}>{children}</div>;
+  return <div className={`rounded-2xl border border-line bg-surface ${className}`}>{children}</div>;
 }
 
+// "module" continua aceito por compatibilidade, mas não é mais exibido (sem rótulo "MÓDULO 0X").
+// eslint-disable-next-line no-unused-vars
 export function PageHeader({ module, title, description, actions }) {
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
-      <div>
-        <p className="mb-1 text-xs uppercase tracking-widest text-neon">{module}</p>
-        <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">{title}</h1>
-        {description && <p className="mt-1 max-w-2xl text-sm text-muted">{description}</p>}
+    <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+      <div className="min-w-0">
+        <h1 className="text-3xl font-semibold md:text-[2.5rem] md:leading-[1.1]">{title}</h1>
+        {description && <p className="mt-2 max-w-[62ch] text-[0.95rem] text-muted">{description}</p>}
       </div>
       {actions}
     </div>
@@ -19,11 +20,11 @@ export function PageHeader({ module, title, description, actions }) {
 }
 
 export function Stat({ label, value, hint, tone }) {
-  const toneClass = tone === 'up' ? 'text-neon' : tone === 'down' ? 'text-red-400' : '';
+  const toneClass = tone === 'up' ? 'text-up' : tone === 'down' ? 'text-down' : '';
   return (
     <Card className="p-4">
-      <p className="text-xs uppercase tracking-wide text-muted">{label}</p>
-      <p className={`mt-1 whitespace-nowrap text-xl font-semibold md:text-2xl ${toneClass}`}>{value}</p>
+      <p className="text-sm text-muted">{label}</p>
+      <p className={`font-display mt-1 whitespace-nowrap text-2xl font-semibold md:text-[1.7rem] ${toneClass}`}>{value}</p>
       {hint && <p className="mt-1 text-xs text-muted">{hint}</p>}
     </Card>
   );
@@ -31,8 +32,8 @@ export function Stat({ label, value, hint, tone }) {
 
 export function Loading({ label = 'Carregando dados reais…' }) {
   return (
-    <div className="flex items-center gap-3 rounded-xl border border-line bg-surface p-6 text-sm text-muted" role="status">
-      <span className="h-4 w-4 animate-spin rounded-full border-2 border-line border-t-neon" />
+    <div className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-6 text-sm text-muted" role="status">
+      <span className="h-4 w-4 animate-spin rounded-full border-2 border-line border-t-brand" />
       {label}
     </div>
   );
@@ -40,11 +41,11 @@ export function Loading({ label = 'Carregando dados reais…' }) {
 
 export function ErrorBox({ error, onRetry }) {
   return (
-    <div className="rounded-xl border border-red-500/40 bg-red-500/5 p-5" role="alert">
-      <p className="font-medium text-red-300">Não foi possível carregar os dados</p>
+    <div className="rounded-2xl border border-down/40 bg-down/5 p-5" role="alert">
+      <p className="font-medium text-down">Não foi possível carregar os dados</p>
       <p className="mt-1 text-sm text-muted">{error?.message ?? 'Erro desconhecido.'}</p>
       {onRetry && (
-        <button onClick={onRetry} className="mt-3 rounded-lg border border-line px-3 py-1.5 text-sm hover:border-neon hover:text-neon">
+        <button onClick={onRetry} className={`${BUTTON_SECONDARY} mt-3`}>
           Tentar novamente
         </button>
       )}
@@ -53,23 +54,32 @@ export function ErrorBox({ error, onRetry }) {
 }
 
 export function Notice({ children, tone = 'warn' }) {
-  const styles = tone === 'warn' ? 'border-yellow-500/40 bg-yellow-500/5 text-yellow-200' : 'border-line bg-surface text-muted';
+  const styles = tone === 'warn' ? 'border-warn/40 bg-warn/10' : 'border-line bg-surface text-muted';
   return <div className={`rounded-xl border p-4 text-sm ${styles}`}>{children}</div>;
 }
 
+// Variação: seta + valor absoluto, colorido. A seta garante leitura sem depender da cor.
 export function Change({ value, digits = 2 }) {
   if (value === null || value === undefined) return <span className="text-muted">—</span>;
-  const cls = value > 0 ? 'text-neon' : value < 0 ? 'text-red-400' : 'text-muted';
-  return <span className={cls}>{formatPct(value, digits, { sign: true })}</span>;
+  if (value === 0) return <span className="text-muted">{formatPct(0, digits)}</span>;
+  const up = value > 0;
+  return (
+    <span className={`whitespace-nowrap ${up ? 'text-up' : 'text-down'}`}>
+      <span aria-hidden="true" className="mr-1 text-[0.7em]">{up ? '▲' : '▼'}</span>
+      <span className="sr-only">{up ? 'alta de ' : 'queda de '}</span>
+      {formatPct(Math.abs(value), digits)}
+    </span>
+  );
 }
+
+export const BUTTON_SECONDARY =
+  'rounded-lg border border-line px-3 py-1.5 text-sm text-muted hover:border-brand hover:text-fg disabled:opacity-50';
+export const BUTTON_PRIMARY =
+  'rounded-lg bg-brand-fill px-4 py-2 text-sm font-semibold text-brand-ink hover:brightness-110 disabled:opacity-50';
 
 export function RefreshButton({ onClick, loading }) {
   return (
-    <button
-      onClick={onClick}
-      disabled={loading}
-      className="rounded-lg border border-line px-3 py-1.5 text-sm text-muted hover:border-neon hover:text-neon disabled:opacity-50"
-    >
+    <button onClick={onClick} disabled={loading} className={BUTTON_SECONDARY}>
       {loading ? 'Atualizando…' : 'Atualizar'}
     </button>
   );
@@ -87,7 +97,7 @@ export function CopyButton({ text, label = 'Copiar' }) {
     }
   }
   return (
-    <button onClick={copy} className="rounded border border-line px-2 py-0.5 text-xs text-muted hover:border-neon hover:text-neon">
+    <button onClick={copy} className="rounded-md border border-line px-2 py-0.5 text-xs text-muted hover:border-brand hover:text-fg">
       {done ? 'Copiado' : label}
     </button>
   );

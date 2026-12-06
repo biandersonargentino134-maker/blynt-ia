@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { formatPct, formatUsd } from '../utils/format.js';
 
-// Paleta categórica validada (modo escuro, superfície #0d120f): ordem fixa, nunca reciclada.
+// Paleta categórica validada nos dois temas (superfícies #1a0f42 e #ffffff): ordem fixa, nunca reciclada.
 export const SERIES_COLORS = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#9887ef'];
-const OTHER_COLOR = '#7d8b82';
+const OTHER_COLOR = 'var(--color-muted)';
 
 // Agrupa as maiores posições (por valor) e junta o resto em "Outros".
 export function groupForChart(positions, max = SERIES_COLORS.length) {
@@ -26,7 +26,7 @@ export function DonutChart({ slices, centerLabel, centerValue }) {
   let offset = 0;
   const shown = active ? slices.find((s) => s.key === active) : null;
   return (
-    <div className="flex flex-col items-center gap-6 sm:flex-row">
+    <div className="flex flex-col items-center gap-8 sm:flex-row">
       <svg viewBox="0 0 200 200" className="h-44 w-44 shrink-0" role="img" aria-label="Distribuição da carteira por ativo">
         <g transform="rotate(-90 100 100)">
           {slices.map((s) => {
@@ -43,12 +43,12 @@ export function DonutChart({ slices, centerLabel, centerValue }) {
             return el;
           })}
         </g>
-        <text x="100" y="94" textAnchor="middle" pointerEvents="none" className="fill-[#7d8b82]" fontSize="10">{shown ? shown.label : centerLabel}</text>
-        <text x="100" y="114" textAnchor="middle" pointerEvents="none" className="fill-[#e6ede8]" fontSize="16" fontWeight="600">
+        <text x="100" y="94" textAnchor="middle" pointerEvents="none" className="fill-muted" fontSize="10">{shown ? shown.label : centerLabel}</text>
+        <text x="100" y="114" textAnchor="middle" pointerEvents="none" className="fill-fg" fontSize="14" fontWeight="600">
           {shown ? formatPct(shown.sharePct, 1) : centerValue}
         </text>
       </svg>
-      <ul className="w-full min-w-0 flex-1 space-y-1.5 text-sm">
+      <ul className="w-full min-w-0 flex-1 space-y-2 text-sm sm:max-w-md">
         {slices.map((s) => (
           <li
             key={s.key}
@@ -79,15 +79,17 @@ export function ChangeBars({ items, title }) {
           const pos = i.value >= 0;
           return (
             <li key={i.label} className="grid grid-cols-[4rem_1fr_4.5rem] items-center gap-2 text-sm" title={`${i.label}: ${formatPct(i.value, 2, { sign: true })}`}>
-              <span className="truncate text-xs uppercase text-muted">{i.label}</span>
-              <div className="relative h-3">
-                <div className="absolute left-1/2 top-0 h-full w-px bg-line" />
+              <span className="truncate text-xs font-semibold uppercase">{i.label}</span>
+              <div className="relative h-3.5">
+                <div className="absolute left-1/2 top-[-3px] bottom-[-3px] w-px bg-line" />
                 <div
-                  className={`absolute top-0 h-full ${pos ? 'left-1/2 rounded-r bg-neon' : 'right-1/2 rounded-l bg-red-400'}`}
+                  className={`absolute top-0 h-full ${pos ? 'left-1/2 rounded-r-[4px] bg-up' : 'right-1/2 rounded-l-[4px] bg-down'}`}
                   style={{ width: `${w}%` }}
                 />
               </div>
-              <span className={`text-right text-xs ${pos ? 'text-neon' : 'text-red-400'}`}>{formatPct(i.value, 2, { sign: true })}</span>
+              <span className={`whitespace-nowrap text-right text-xs ${pos ? 'text-up' : 'text-down'}`}>
+                <span aria-hidden="true" className="mr-0.5 text-[0.7em]">{pos ? '▲' : '▼'}</span>{formatPct(Math.abs(i.value), 2)}
+              </span>
             </li>
           );
         })}

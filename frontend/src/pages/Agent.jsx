@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Send, Trash2, Bot, User, Wrench, AlertTriangle } from 'lucide-react';
-import { PageHeader, Card } from '../components/ui.jsx';
+import { ArrowUp, Trash2, Wrench, AlertTriangle } from 'lucide-react';
+import { PageHeader, BUTTON_SECONDARY } from '../components/ui.jsx';
 import { useWallet } from '../context/WalletContext.jsx';
 import { askAgent } from '../services/api.js';
 import { buildHistory, describeAgentError, TOOL_LABELS, MAX_MESSAGE_CHARS, MAX_STORED_MESSAGES } from '../utils/chat.js';
@@ -36,15 +36,15 @@ function saveChat(messages) {
 
 function Inline({ parts }) {
   return parts.map((p, i) => {
-    if (p.type === 'bold') return <strong key={i} className="font-semibold text-white">{p.text}</strong>;
-    if (p.type === 'code') return <code key={i} className="break-all rounded bg-surface-2 px-1 py-0.5 text-xs text-neon">{p.text}</code>;
+    if (p.type === 'bold') return <strong key={i} className="font-semibold">{p.text}</strong>;
+    if (p.type === 'code') return <code key={i} className="break-all rounded bg-surface-2 px-1 py-0.5 text-xs text-brand">{p.text}</code>;
     return <span key={i}>{p.text}</span>;
   });
 }
 
 function Markdown({ text }) {
   return (
-    <div className="space-y-2 text-sm leading-relaxed">
+    <div className="space-y-2.5 text-[0.95rem] leading-relaxed">
       {parseMarkdown(text).map((b, i) => {
         if (b.type === 'ul') return <ul key={i} className="list-disc space-y-1 pl-5">{b.items.map((it, j) => <li key={j}><Inline parts={it} /></li>)}</ul>;
         if (b.type === 'ol') return <ol key={i} className="list-decimal space-y-1 pl-5">{b.items.map((it, j) => <li key={j}><Inline parts={it} /></li>)}</ol>;
@@ -57,11 +57,11 @@ function Markdown({ text }) {
 function ToolChips({ tools }) {
   if (!tools?.length) return null;
   return (
-    <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line pt-2 text-xs text-muted">
+    <div className="mt-4 flex flex-wrap items-center gap-2 text-xs text-muted">
       <Wrench size={12} aria-hidden="true" />
       <span>Dados consultados:</span>
       {tools.map((t, i) => (
-        <span key={i} className={`rounded-full border px-2 py-0.5 ${t.ok ? 'border-neon/40 text-neon' : 'border-red-500/40 text-red-300'}`}>
+        <span key={i} className={`rounded-full px-2.5 py-0.5 font-medium ${t.ok ? 'bg-brand/15 text-brand' : 'bg-down/15 text-down'}`}>
           {TOOL_LABELS[t.name] ?? t.name}{t.ok ? '' : ' (falhou)'}
         </span>
       ))}
@@ -69,27 +69,46 @@ function ToolChips({ tools }) {
   );
 }
 
-function Bubble({ message }) {
-  const isUser = message.role === 'user';
+// Avatar do agente: o mesmo quadrado com o espectro do logo.
+function AgentMark({ className = '' }) {
   return (
-    <div className={`flex gap-3 ${isUser ? 'flex-row-reverse' : ''}`}>
-      <div className={`mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border ${isUser ? 'border-line text-muted' : 'border-neon/40 text-neon'}`}>
-        {isUser ? <User size={16} aria-hidden="true" /> : <Bot size={16} aria-hidden="true" />}
+    <span
+      aria-hidden="true"
+      className={`block h-7 w-7 shrink-0 rounded-[8px] ${className}`}
+      style={{ background: 'linear-gradient(135deg, #9945ff 0%, #00d4ff 55%, #14f195 100%)' }}
+    />
+  );
+}
+
+function Bubble({ message }) {
+  if (message.role === 'user') {
+    return (
+      <div className="flex justify-end">
+        <p className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-brand-fill px-4 py-2.5 text-[0.95rem] text-brand-ink">
+          {message.text}
+        </p>
       </div>
+    );
+  }
+  return (
+    <div className="flex gap-3">
+      <AgentMark className="mt-1" />
       <div
-        className={`min-w-0 max-w-[85%] rounded-2xl border px-4 py-3 ${
-          isUser ? 'border-line bg-surface-2' : message.error ? 'border-red-500/40 bg-red-500/5 text-red-200' : 'border-line bg-surface'
+        className={`min-w-0 max-w-[90%] rounded-2xl rounded-tl-md border px-4 py-3 ${
+          message.error ? 'border-down/40 bg-down/5' : 'border-line bg-surface'
         }`}
       >
-        {isUser || message.error ? (
-          <p className="whitespace-pre-wrap break-words text-sm">
-            {message.error && <AlertTriangle size={14} className="mr-1 inline align-[-2px]" aria-hidden="true" />}
+        {message.error ? (
+          <p className="whitespace-pre-wrap break-words text-sm text-down">
+            <AlertTriangle size={14} className="mr-1 inline align-[-2px]" aria-hidden="true" />
             {message.text}
           </p>
         ) : (
-          <Markdown text={message.text} />
+          <>
+            <Markdown text={message.text} />
+            <ToolChips tools={message.tools} />
+          </>
         )}
-        {!isUser && !message.error && <ToolChips tools={message.tools} />}
       </div>
     </div>
   );
@@ -98,12 +117,12 @@ function Bubble({ message }) {
 function Thinking() {
   return (
     <div className="flex gap-3" role="status" aria-live="polite">
-      <div className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-neon/40 text-neon"><Bot size={16} aria-hidden="true" /></div>
-      <div className="rounded-2xl border border-line bg-surface px-4 py-3 text-sm text-muted">
+      <AgentMark className="mt-1 animate-pulse" />
+      <div className="rounded-2xl rounded-tl-md border border-line bg-surface px-4 py-3 text-sm text-muted">
         <span className="mr-2 inline-flex gap-1 align-middle">
-          {[0, 150, 300].map((d) => <span key={d} className="h-1.5 w-1.5 animate-bounce rounded-full bg-neon" style={{ animationDelay: `${d}ms` }} />)}
+          {[0, 150, 300].map((d) => <span key={d} className="h-1.5 w-1.5 animate-bounce rounded-full bg-brand-fill" style={{ animationDelay: `${d}ms` }} />)}
         </span>
-        Consultando dados e pensando… pode levar alguns segundos.
+        Consultando os dados. Pode levar alguns segundos.
       </div>
     </div>
   );
@@ -161,34 +180,30 @@ export default function Agent() {
     <section className="mx-auto flex max-w-3xl flex-col">
       <PageHeader
         module="Módulo 04"
-        title="Agente de IA"
-        description="Pergunte sobre mercado, sua carteira Solana e riscos. O agente consulta dados reais antes de responder e não dá recomendação financeira."
+        title="Agente"
+        description="Pergunte sobre o mercado, sua carteira Solana ou os riscos dela. O agente busca os dados reais antes de responder e não dá recomendação de compra ou venda."
         actions={messages.length > 0 && (
-          <button onClick={clear} className="flex items-center gap-1 rounded-lg border border-line px-3 py-1.5 text-sm text-muted hover:border-red-400 hover:text-red-300">
+          <button onClick={clear} className={`${BUTTON_SECONDARY} flex items-center gap-1.5 hover:border-down hover:text-down`}>
             <Trash2 size={14} aria-hidden="true" /> Limpar conversa
           </button>
         )}
       />
 
-      <Card className="p-3 text-xs text-muted">
-        {address ? (
-          <label className="flex cursor-pointer items-center gap-2">
-            <input type="checkbox" checked={useWalletCtx} onChange={(e) => setUseWalletCtx(e.target.checked)} className="accent-[#39ff88]" />
-            Usar minha carteira <span className="font-mono">{shortAddress(address)}</span> nas respostas (somente o endereço público é enviado)
-          </label>
-        ) : (
-          <span>Nenhuma carteira informada. Para perguntar sobre a sua, informe o endereço público em <Link to="/wallet" className="text-neon hover:underline">Carteira</Link>.</span>
-        )}
-      </Card>
-
-      <div className="mt-4 min-h-[18rem] space-y-4" aria-live="polite">
+      <div className="min-h-[20rem] space-y-5" aria-live="polite">
         {messages.length === 0 && !sending && (
-          <div className="rounded-2xl border border-dashed border-line p-6 text-center">
-            <Bot size={28} className="mx-auto text-neon" aria-hidden="true" />
-            <p className="mt-2 text-sm text-muted">Comece com uma pergunta:</p>
-            <div className="mt-3 flex flex-wrap justify-center gap-2">
+          <div className="py-6">
+            <AgentMark className="h-10 w-10 rounded-xl" />
+            <h2 className="mt-4 text-2xl font-semibold">O que você quer saber?</h2>
+            <p className="mt-1 text-sm text-muted">Escolha uma pergunta pra começar ou escreva a sua.</p>
+            <div className="mt-5 grid gap-2 sm:grid-cols-2">
               {SUGGESTIONS.map((q) => (
-                <button key={q} onClick={() => send(q)} className="rounded-full border border-line px-3 py-1.5 text-xs text-muted hover:border-neon hover:text-neon">{q}</button>
+                <button
+                  key={q}
+                  onClick={() => send(q)}
+                  className="rounded-xl border border-line bg-surface px-4 py-3 text-left text-sm hover:border-brand"
+                >
+                  {q}
+                </button>
               ))}
             </div>
           </div>
@@ -198,31 +213,45 @@ export default function Agent() {
         <div ref={endRef} />
       </div>
 
-      <form onSubmit={(e) => { e.preventDefault(); send(input); }} className="sticky bottom-0 mt-4 border-t border-line bg-bg/95 pb-2 pt-3 backdrop-blur">
-        <div className="flex items-end gap-2">
+      <form onSubmit={(e) => { e.preventDefault(); send(input); }} className="sticky bottom-16 mt-6 bg-bg/95 pb-2 pt-3 backdrop-blur md:bottom-0">
+        <div className="rounded-2xl border border-line bg-surface p-2 focus-within:border-brand">
           <textarea
             ref={textareaRef}
             value={input}
             onChange={(e) => setInput(e.target.value.slice(0, MAX_MESSAGE_CHARS))}
             onKeyDown={onKeyDown}
             rows={2}
-            placeholder="Pergunte sobre preços, riscos ou sua carteira…"
+            placeholder="Pergunte sobre preços, riscos ou sua carteira"
             aria-label="Pergunta para o agente"
-            className="min-h-[3rem] flex-1 resize-none rounded-xl border border-line bg-surface px-3 py-2 text-sm outline-none focus:border-neon"
+            className="block w-full resize-none bg-transparent px-2 py-1.5 text-[0.95rem] outline-none placeholder:text-muted"
           />
-          <button
-            type="submit"
-            disabled={sending || !input.trim()}
-            className="flex h-12 items-center gap-2 rounded-xl bg-neon px-4 text-sm font-semibold text-black disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            <Send size={16} aria-hidden="true" /> Enviar
-          </button>
+          <div className="flex items-center justify-between gap-3 px-1 pt-1">
+            {address ? (
+              <label className="flex min-w-0 cursor-pointer items-center gap-2 text-xs text-muted">
+                <input type="checkbox" checked={useWalletCtx} onChange={(e) => setUseWalletCtx(e.target.checked)} className="accent-brand" />
+                <span className="truncate">Usar minha carteira <span className="font-mono text-fg">{shortAddress(address)}</span></span>
+              </label>
+            ) : (
+              <span className="text-xs text-muted">
+                Pra perguntar da sua carteira, informe o endereço em <Link to="/wallet" className="text-brand hover:underline">Carteira</Link>.
+              </span>
+            )}
+            <div className="flex shrink-0 items-center gap-3">
+              <span className="text-xs text-muted">{input.length}/{MAX_MESSAGE_CHARS}</span>
+              <button
+                type="submit"
+                disabled={sending || !input.trim()}
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-fill text-brand-ink hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
+                aria-label="Enviar pergunta"
+              >
+                <ArrowUp size={18} aria-hidden="true" />
+              </button>
+            </div>
+          </div>
         </div>
-        <p className="mt-1 flex justify-between text-xs text-muted">
-          <span>Enter envia · Shift+Enter quebra a linha</span>
-          <span>{input.length}/{MAX_MESSAGE_CHARS}</span>
+        <p className="mt-2 text-xs text-muted">
+          Enter envia, Shift+Enter quebra a linha. Só o endereço público da carteira é enviado. As respostas são geradas por IA a partir de dados da CoinGecko e da Solana, podem conter erros e não são recomendação financeira.
         </p>
-        <p className="mt-2 text-xs text-muted">Respostas geradas por IA a partir de dados da CoinGecko e da Solana. Podem conter erros e não são recomendação financeira.</p>
       </form>
     </section>
   );

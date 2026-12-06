@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { Bell } from 'lucide-react';
 import { useMonitor } from '../context/MonitorContext.jsx';
 
 export default function MonitorBadge() {
@@ -7,11 +8,11 @@ export default function MonitorBadge() {
   return (
     <Link
       to="/alerts"
-      className="flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 text-xs text-muted hover:border-neon hover:text-neon"
-      title="Monitoramento de alertas ativo"
+      className="flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs text-muted hover:bg-surface-2 hover:text-fg"
+      title={`Monitorando alertas a cada ${settings.intervalMin} min`}
     >
-      <span className="h-2 w-2 animate-pulse rounded-full bg-neon" />
-      Monitor ativo · {settings.intervalMin} min
+      <Bell size={14} className="text-brand" />
+      <span className="hidden lg:inline">A cada {settings.intervalMin} min</span>
     </Link>
   );
 }

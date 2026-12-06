@@ -19,7 +19,7 @@ export default function Dashboard() {
       <PageHeader
         module="Módulo 01"
         title="Mercado"
-        description="Preços, variações, volume e market cap em USD, com dados da CoinGecko."
+        description="Os 8 ativos que o Blynt IA acompanha, com preço, variação, volume e valor de mercado em dólar. Fonte: CoinGecko."
         actions={
           <div className="flex items-center gap-3">
             {prices.data && <span className="text-xs text-muted">Atualizado às {formatTime(prices.data.fetchedAt)}</span>}
@@ -32,46 +32,46 @@ export default function Dashboard() {
       {prices.error && <ErrorBox error={prices.error} onRetry={prices.reload} />}
 
       {prices.data && (
-        <Card className="overflow-x-auto">
-          <table className="w-full min-w-[720px] text-sm">
+        <div className="-mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
+          <table className="w-full min-w-[760px] text-[0.95rem]">
             <thead>
-              <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-muted">
-                <th className="px-4 py-3 font-medium">#</th>
-                <th className="px-4 py-3 font-medium">Ativo</th>
-                <th className="px-4 py-3 text-right font-medium">Preço</th>
-                <th className="px-4 py-3 text-right font-medium">24h</th>
-                <th className="px-4 py-3 text-right font-medium">7d</th>
-                <th className="px-4 py-3 text-right font-medium">Volume 24h</th>
-                <th className="px-4 py-3 text-right font-medium">Market cap</th>
+              <tr className="border-b border-line text-left text-sm text-muted">
+                <th className="w-10 py-3 pr-2 font-normal">#</th>
+                <th className="py-3 pr-4 font-normal">Ativo</th>
+                <th className="py-3 pl-4 text-right font-normal">Preço</th>
+                <th className="py-3 pl-4 text-right font-normal">24h</th>
+                <th className="py-3 pl-4 text-right font-normal">7 dias</th>
+                <th className="py-3 pl-4 text-right font-normal">Volume (24h)</th>
+                <th className="py-3 pl-4 text-right font-normal">Valor de mercado</th>
               </tr>
             </thead>
             <tbody>
               {prices.data.data.map((a) => (
-                <tr key={a.id} className="border-b border-line last:border-0 hover:bg-surface-2">
-                  <td className="px-4 py-3 text-muted">{a.marketCapRank ?? '—'}</td>
-                  <td className="px-4 py-3">
+                <tr key={a.id} className="border-b border-line transition-colors hover:bg-surface">
+                  <td className="py-4 pr-2 text-sm text-muted">{a.marketCapRank ?? '—'}</td>
+                  <td className="py-4 pr-4">
                     <div className="flex items-center gap-3">
-                      {a.image && <img src={a.image} alt="" className="h-6 w-6 rounded-full" loading="lazy" />}
-                      <span className="font-medium">{a.name}</span>
-                      <span className="text-xs uppercase text-muted">{a.symbol}</span>
+                      {a.image ? <img src={a.image} alt="" className="h-7 w-7 rounded-full" loading="lazy" /> : <span className="h-7 w-7 rounded-full bg-surface-2" />}
+                      <span className="font-semibold">{a.name}</span>
+                      <span className="text-sm uppercase text-muted">{a.symbol}</span>
                     </div>
                   </td>
-                  <td className="px-4 py-3 text-right font-medium">{formatUsd(a.priceUsd)}</td>
-                  <td className="px-4 py-3 text-right"><Change value={a.change24hPct} /></td>
-                  <td className="px-4 py-3 text-right"><Change value={a.change7dPct} /></td>
-                  <td className="px-4 py-3 text-right text-muted">{formatCompactUsd(a.volume24hUsd)}</td>
-                  <td className="px-4 py-3 text-right text-muted">{formatCompactUsd(a.marketCapUsd)}</td>
+                  <td className="py-4 pl-4 text-right font-semibold">{formatUsd(a.priceUsd)}</td>
+                  <td className="py-4 pl-4 text-right"><Change value={a.change24hPct} /></td>
+                  <td className="py-4 pl-4 text-right"><Change value={a.change7dPct} /></td>
+                  <td className="py-4 pl-4 text-right text-muted">{formatCompactUsd(a.volume24hUsd)}</td>
+                  <td className="py-4 pl-4 text-right text-muted">{formatCompactUsd(a.marketCapUsd)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
-        </Card>
+        </div>
       )}
       {prices.data && (
-        <div className="mt-6 grid gap-4 md:grid-cols-2">
+        <div className="mt-10 grid gap-4 md:grid-cols-2">
           {[['change24hPct', 'Variação em 24h'], ['change7dPct', 'Variação em 7 dias']].map(([key, title]) => (
             <Card key={key} className="p-5">
-              <h2 className="mb-4 text-sm font-semibold">{title}</h2>
+              <h2 className="mb-4 text-lg font-semibold">{title}</h2>
               <ChangeBars title={title} items={[...prices.data.data].sort((a, b) => (b[key] ?? -Infinity) - (a[key] ?? -Infinity)).map((a) => ({ label: a.symbol, value: a[key] }))} />
             </Card>
           ))}
@@ -81,9 +81,9 @@ export default function Dashboard() {
         <p className="mt-2 text-xs text-muted">Não encontrados na CoinGecko: {prices.data.notFound.join(', ')}.</p>
       )}
 
-      <div className="mt-8">
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-lg font-semibold">Riscos de mercado</h2>
+      <div className="mt-12">
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <h2 className="text-2xl font-semibold">Riscos de mercado</h2>
           {risks.data && risks.data.summary.level !== 'none' && <SeverityBadge severity={risks.data.summary.level} />}
         </div>
         {risks.loading && !risks.data && <Loading label="Calculando riscos…" />}

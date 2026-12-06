@@ -1,17 +1,89 @@
 @import "tailwindcss";
+@import "@fontsource-variable/bricolage-grotesque/opsz.css";
+@import "@fontsource-variable/onest";
 
+/* Variante "dark:" do Tailwind segue o atributo data-theme (não só a preferência do sistema). */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/*
+  Tokens do Blynt IA. Escuro = noite índigo; claro = lavanda.
+  brand (roxo Solana) é a cor da marca e das ações; up/down são só para variação de preço
+  (sempre acompanhados de ▲/▼, nunca só cor); warn/info são de status.
+  Os valores do tema claro ficam em [data-theme="light"], mais abaixo.
+*/
 @theme {
-  --color-bg: #070a08;
-  --color-surface: #0d120f;
-  --color-surface-2: #131a15;
-  --color-line: #1c261f;
-  --color-neon: #39ff88;
-  --color-muted: #7d8b82;
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --color-bg: #100828;
+  --color-surface: #1a0f42;
+  --color-surface-2: #26175e;
+  --color-line: #382879;
+  --color-fg: #f5f1ff;
+  --color-muted: #b6a9ea;
+  --color-brand: #b46dff;
+  --color-brand-fill: #9945ff; /* fundo de botões: roxo Solana, contraste 4,5:1 com texto branco */
+  --color-brand-ink: #ffffff;
+  --color-brand-2: #00d4ff;
+  --color-up: #14f195;
+  --color-down: #ff4d8d;
+  --color-warn: #ffc23d;
+  --color-info: #3fd0ff;
+  /* Texto sobre os segmentos fortes da faixa do espectro. */
+  --color-on-up: #0b0522;
+  --color-on-down: #ffffff;
+
+  --font-sans: "Onest Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Bricolage Grotesque Variable", "Onest Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", "Segoe UI Mono", Menlo, monospace;
+}
+
+[data-theme="light"] {
+  --color-bg: #f5f3fc;
+  --color-surface: #ffffff;
+  --color-surface-2: #eeeaf9;
+  --color-line: #ddd7f0;
+  --color-fg: #1a1530;
+  --color-muted: #5f5884;
+  --color-brand: #7429e0;
+  --color-brand-fill: #7429e0;
+  --color-brand-ink: #ffffff;
+  --color-brand-2: #0a83a8;
+  --color-up: #067a4b;
+  --color-down: #c72a5f;
+  --color-warn: #8a5400;
+  --color-info: #0a72a0;
+  --color-on-up: #ffffff;
+  --color-on-down: #ffffff;
+}
+
+html {
+  color-scheme: dark;
+}
+html[data-theme="light"] {
+  color-scheme: light;
 }
 
 body {
   background-color: var(--color-bg);
-  color: #e6ede8;
+  color: var(--color-fg);
   font-family: var(--font-sans);
+  font-feature-settings: "tnum" 1, "cv11" 1;
+  -webkit-font-smoothing: antialiased;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+h1, h2, h3, .font-display {
+  font-family: var(--font-display);
+  font-optical-sizing: auto;
+  letter-spacing: -0.02em;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }

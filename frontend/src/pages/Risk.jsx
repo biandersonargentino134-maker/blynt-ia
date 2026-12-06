@@ -7,17 +7,17 @@ import AlertCard from '../components/AlertCard.jsx';
 import { formatUsd, shortAddress, formatTime } from '../utils/format.js';
 
 const LEVEL = {
-  high: { label: 'Risco alto', cls: 'text-red-300' },
-  medium: { label: 'Risco médio', cls: 'text-yellow-200' },
-  low: { label: 'Risco baixo', cls: 'text-sky-300' },
-  none: { label: 'Nenhum alerta', cls: 'text-neon' },
+  high: { label: 'Risco alto', cls: 'text-down', stripe: 'bg-down' },
+  medium: { label: 'Risco médio', cls: 'text-warn', stripe: 'bg-warn' },
+  low: { label: 'Risco baixo', cls: 'text-info', stripe: 'bg-info' },
+  none: { label: 'Nenhum alerta', cls: 'text-up', stripe: 'bg-up' },
 };
 
 function Count({ label, value, cls }) {
   return (
-    <div className="text-center">
-      <p className={`text-xl font-semibold ${cls}`}>{value}</p>
-      <p className="text-xs text-muted">{label}</p>
+    <div>
+      <p className={`font-display text-3xl font-semibold leading-none ${value > 0 ? cls : 'text-muted'}`}>{value}</p>
+      <p className="mt-1 text-sm text-muted">{label}</p>
     </div>
   );
 }
@@ -32,7 +32,7 @@ export default function Risk() {
       <PageHeader
         module="Módulo 03"
         title="Riscos"
-        description="Alertas calculados por regras sobre dados reais da carteira, cada um com indicador, valor, período e critério."
+        description="O que pode dar errado nesta carteira, calculado por regras fixas sobre dados reais. Cada alerta mostra o valor medido, o período e o critério usado."
         actions={address && <RefreshButton onClick={reload} loading={loading} />}
       />
       <AddressBar />
@@ -43,20 +43,21 @@ export default function Risk() {
 
       {data && (
         <>
-          <Card className="p-5">
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div>
-                <p className="text-xs uppercase tracking-wide text-muted">Nível geral</p>
-                <p className={`text-2xl font-semibold ${level.cls}`}>{level.label}</p>
-                <p className="mt-1 text-xs text-muted">
-                  Carteira <span className="font-mono">{shortAddress(data.address)}</span> · {formatUsd(data.portfolio.valueUsd)} em {data.portfolio.pricedAssets} ativo(s) com preço · {formatTime(data.fetchedAt)}
+          <Card className="relative overflow-hidden p-6 md:p-8">
+            <span aria-hidden="true" className={`absolute inset-y-0 left-0 w-1.5 ${level.stripe}`} />
+            <div className="flex flex-wrap items-end justify-between gap-6">
+              <div className="min-w-0">
+                <p className="text-sm text-muted">Nível geral da carteira</p>
+                <p className={`font-display mt-2 text-4xl font-semibold leading-none md:text-5xl ${level.cls}`}>{level.label}</p>
+                <p className="mt-3 text-sm text-muted">
+                  Carteira <span className="font-mono text-fg">{shortAddress(data.address)}</span>, {formatUsd(data.portfolio.valueUsd)} em {data.portfolio.pricedAssets} ativo(s) com preço. Calculado às {formatTime(data.fetchedAt)}.
                 </p>
               </div>
-              <div className="flex gap-5">
-                <Count label="Altos" value={data.summary.high} cls="text-red-300" />
-                <Count label="Médios" value={data.summary.medium} cls="text-yellow-200" />
-                <Count label="Baixos" value={data.summary.low} cls="text-sky-300" />
-                <Count label="Info" value={data.summary.info} cls="text-muted" />
+              <div className="flex gap-8">
+                <Count label="Altos" value={data.summary.high} cls="text-down" />
+                <Count label="Médios" value={data.summary.medium} cls="text-warn" />
+                <Count label="Baixos" value={data.summary.low} cls="text-info" />
+                <Count label="Informativos" value={data.summary.info} cls="text-fg" />
               </div>
             </div>
           </Card>
@@ -65,7 +66,7 @@ export default function Risk() {
             <div className="mt-4 space-y-2">{data.warnings.map((w) => <Notice key={w}>{w}</Notice>)}</div>
           )}
 
-          <div className="mt-4 space-y-3">
+          <div className="mt-6 space-y-3">
             {data.alerts.length === 0 && (
               <Notice tone="info">Nenhum alerta pelos critérios atuais. Isso não garante ausência de risco.</Notice>
             )}

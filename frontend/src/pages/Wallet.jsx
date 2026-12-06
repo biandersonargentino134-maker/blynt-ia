@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useWallet } from '../context/WalletContext.jsx';
 import { useAsync } from '../hooks/useAsync.js';
 import { getPortfolio } from '../services/api.js';
-import { PageHeader, Card, Stat, Loading, ErrorBox, Notice, Change, RefreshButton, CopyButton } from '../components/ui.jsx';
+import { PageHeader, Card, Loading, ErrorBox, Notice, Change, RefreshButton, CopyButton } from '../components/ui.jsx';
 import { DonutChart, groupForChart } from '../components/charts.jsx';
 import SimulatorCard from '../components/SimulatorCard.jsx';
 import AddressBar from '../components/AddressBar.jsx';
@@ -12,14 +12,14 @@ import { formatUsd, formatPct, formatAmount, shortAddress, formatTime } from '..
 const INITIAL_ROWS = 15;
 
 function PositionName({ p }) {
-  if (p.type === 'SOL') return <span className="font-medium">SOL <span className="text-xs text-muted">Solana</span></span>;
-  if (p.symbol) return <span className="font-medium">{p.symbol} <span className="text-xs text-muted">{p.name}</span></span>;
+  if (p.type === 'SOL') return <span className="font-semibold">SOL <span className="ml-1 text-sm font-normal text-muted">Solana</span></span>;
+  if (p.symbol) return <span className="font-semibold">{p.symbol} <span className="ml-1 text-sm font-normal text-muted">{p.name}</span></span>;
   return (
     <a
       href={`https://solscan.io/token/${p.mint}`}
       target="_blank"
       rel="noopener noreferrer"
-      className="font-mono text-xs text-muted underline decoration-dotted hover:text-neon"
+      className="font-mono text-xs text-muted underline decoration-dotted hover:text-brand"
       title="Ver token no Solscan"
     >
       Token {shortAddress(p.mint)}
@@ -40,7 +40,7 @@ export default function Wallet() {
       <PageHeader
         module="Módulo 02"
         title="Carteira"
-        description="Portfólio de uma carteira Solana: valor, distribuição e concentração, com preços da CoinGecko."
+        description="Quanto vale uma carteira Solana, como o dinheiro está distribuído e quanto depende de um só ativo. Preços da CoinGecko."
         actions={address && <RefreshButton onClick={reload} loading={loading} />}
       />
       <AddressBar />
@@ -51,26 +51,38 @@ export default function Wallet() {
 
       {data && (
         <>
-          <p className="mb-3 flex items-center gap-2 text-xs text-muted">
-            <span>Carteira <span className="font-mono">{shortAddress(data.address)}</span> · atualizado às {formatTime(data.fetchedAt)}</span>
-            <CopyButton text={data.address} label="Copiar endereço" />
-          </p>
-
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            <Stat label="Valor total" value={formatUsd(data.totals.valueUsd)} hint="Apenas ativos com preço" />
-            <Stat
-              label="Variação 24h"
-              value={formatPct(data.totals.change24hPct, 2, { sign: true })}
-              tone={data.totals.change24hPct > 0 ? 'up' : data.totals.change24hPct < 0 ? 'down' : undefined}
-              hint="Estimada"
-            />
-            <Stat label="Ativos com preço" value={data.totals.pricedAssets} hint={`${data.totals.tokensInWallet} tokens na carteira`} />
-            <Stat
-              label="Maior posição"
-              value={data.concentration ? formatPct(data.concentration.top1Pct, 1) : '—'}
-              hint={data.concentration ? `HHI ${data.concentration.hhi.toLocaleString('pt-BR')}` : 'Sem valor'}
-            />
-          </div>
+          <Card className="relative overflow-hidden p-6 md:p-8">
+            <div className="flex flex-wrap items-end justify-between gap-6">
+              <div className="min-w-0">
+                <p className="flex flex-wrap items-center gap-2 text-sm text-muted">
+                  Carteira <span className="font-mono text-fg">{shortAddress(data.address)}</span>
+                  <CopyButton text={data.address} label="Copiar endereço" />
+                </p>
+                <p className="font-display mt-3 text-4xl font-semibold leading-none md:text-6xl">{formatUsd(data.totals.valueUsd)}</p>
+                <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                  <Change value={data.totals.change24hPct} />
+                  <span className="text-muted">em 24h (estimativa), só ativos com preço. Atualizado às {formatTime(data.fetchedAt)}.</span>
+                </p>
+              </div>
+              <dl className="grid grid-cols-3 gap-6 text-sm md:gap-10">
+                <div>
+                  <dt className="text-muted">Ativos com preço</dt>
+                  <dd className="font-display mt-1 text-2xl font-semibold">{data.totals.pricedAssets}</dd>
+                  <dd className="text-xs text-muted">de {data.totals.tokensInWallet} tokens</dd>
+                </div>
+                <div>
+                  <dt className="text-muted">Maior posição</dt>
+                  <dd className="font-display mt-1 text-2xl font-semibold">{data.concentration ? formatPct(data.concentration.top1Pct, 1) : '—'}</dd>
+                  <dd className="text-xs text-muted">do valor total</dd>
+                </div>
+                <div>
+                  <dt className="text-muted">Concentração (HHI)</dt>
+                  <dd className="font-display mt-1 text-2xl font-semibold">{data.concentration ? data.concentration.hhi.toLocaleString('pt-BR') : '—'}</dd>
+                  <dd className="text-xs text-muted">0 a 10.000</dd>
+                </div>
+              </dl>
+            </div>
+          </Card>
 
           {data.warnings.length > 0 && (
             <div className="mt-4 space-y-2">
@@ -79,8 +91,8 @@ export default function Wallet() {
           )}
 
           {positions.length > 0 && (
-            <Card className="mt-6 p-5">
-              <h2 className="mb-4 text-sm font-semibold">Distribuição por ativo</h2>
+            <Card className="mt-6 p-6">
+              <h2 className="mb-5 text-xl font-semibold">Distribuição por ativo</h2>
               <DonutChart slices={groupForChart(positions)} centerLabel="Valor total" centerValue={formatUsd(data.totals.valueUsd)} />
             </Card>
           )}
@@ -90,47 +102,50 @@ export default function Wallet() {
               <Notice tone="info">Esta carteira não tem ativos com preço na CoinGecko (ou está vazia).</Notice>
             </div>
           ) : (
-            <Card className="mt-6 overflow-x-auto">
-              <table className="w-full min-w-[680px] text-sm">
-                <thead>
-                  <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-muted">
-                    <th className="px-4 py-3 font-medium">Ativo</th>
-                    <th className="px-4 py-3 text-right font-medium">Quantidade</th>
-                    <th className="px-4 py-3 text-right font-medium">Preço</th>
-                    <th className="px-4 py-3 text-right font-medium">24h</th>
-                    <th className="px-4 py-3 text-right font-medium">Valor</th>
-                    <th className="w-48 px-4 py-3 font-medium">Participação</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {visible.map((p) => (
-                    <tr key={p.mint ?? 'SOL'} className="border-b border-line last:border-0 hover:bg-surface-2">
-                      <td className="px-4 py-3"><PositionName p={p} /></td>
-                      <td className="px-4 py-3 text-right text-muted">{formatAmount(p.amount)}</td>
-                      <td className="px-4 py-3 text-right">{formatUsd(p.priceUsd)}</td>
-                      <td className="px-4 py-3 text-right"><Change value={p.change24hPct} /></td>
-                      <td className="px-4 py-3 text-right font-medium">{formatUsd(p.valueUsd)}</td>
-                      <td className="px-4 py-3">
-                        <div className="flex items-center gap-2">
-                          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-2">
-                            <div className="h-full rounded-full bg-neon" style={{ width: `${Math.min(100, p.sharePct)}%` }} />
-                          </div>
-                          <span className="w-14 text-right text-xs text-muted">{formatPct(p.sharePct, 1)}</span>
-                        </div>
-                      </td>
+            <div className="mt-10">
+              <h2 className="mb-2 text-xl font-semibold">Posições</h2>
+              <div className="-mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
+                <table className="w-full min-w-[700px] text-[0.95rem]">
+                  <thead>
+                    <tr className="border-b border-line text-left text-sm text-muted">
+                      <th className="py-3 pr-4 font-normal">Ativo</th>
+                      <th className="py-3 pl-4 text-right font-normal">Quantidade</th>
+                      <th className="py-3 pl-4 text-right font-normal">Preço</th>
+                      <th className="py-3 pl-4 text-right font-normal">24h</th>
+                      <th className="py-3 pl-4 text-right font-normal">Valor</th>
+                      <th className="w-52 py-3 pl-6 font-normal">Peso na carteira</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {visible.map((p) => (
+                      <tr key={p.mint ?? 'SOL'} className="border-b border-line transition-colors hover:bg-surface">
+                        <td className="py-4 pr-4"><PositionName p={p} /></td>
+                        <td className="py-4 pl-4 text-right text-muted">{formatAmount(p.amount)}</td>
+                        <td className="py-4 pl-4 text-right">{formatUsd(p.priceUsd)}</td>
+                        <td className="py-4 pl-4 text-right"><Change value={p.change24hPct} /></td>
+                        <td className="py-4 pl-4 text-right font-semibold">{formatUsd(p.valueUsd)}</td>
+                        <td className="py-4 pl-6">
+                          <div className="flex items-center gap-3">
+                            <div className="h-2 flex-1 overflow-hidden rounded-full bg-surface-2">
+                              <div className="h-full rounded-full bg-brand-fill" style={{ width: `${Math.min(100, p.sharePct)}%` }} />
+                            </div>
+                            <span className="w-14 text-right text-sm text-muted">{formatPct(p.sharePct, 1)}</span>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
               {positions.length > INITIAL_ROWS && (
                 <button
                   onClick={() => setShowAll((v) => !v)}
-                  className="w-full border-t border-line px-4 py-3 text-sm text-muted hover:text-neon"
+                  className="mt-3 text-sm font-medium text-brand hover:underline"
                 >
                   {showAll ? 'Mostrar menos' : `Mostrar todas as ${positions.length} posições`}
                 </button>
               )}
-            </Card>
+            </div>
           )}
 
           <p className="mt-4 text-xs text-muted">
@@ -139,7 +154,7 @@ export default function Wallet() {
             SOL e wSOL aparecem separados aqui; na análise de riscos são somados.
           </p>
           <div className="mt-4">
-            <Link to="/risk" className="text-sm text-neon hover:underline">Ver análise de riscos desta carteira →</Link>
+            <Link to="/risk" className="text-sm font-medium text-brand hover:underline">Ver os riscos desta carteira</Link>
           </div>
 
           {positions.length > 0 && <SimulatorCard address={data.address} positions={positions} />}
