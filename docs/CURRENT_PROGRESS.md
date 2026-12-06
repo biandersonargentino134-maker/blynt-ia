@@ -311,8 +311,15 @@ Resultado: usuário confirmou que funcionou no PC dele. Itens não detalhados po
 - Sem `COINGECKO_API_KEY` o portfólio de tokens não funciona de forma confiável (ver diagnóstico). Limites do RPC público também podem causar 429 em uso intenso.
 - Deploy na Vercel configurado, mas nunca executado.
 
+## Correção: suporte a chave CoinGecko Pro (hackathon) — CONCLUÍDA (06/12/2026)
+O usuário trocou a `COINGECKO_API_KEY` pela chave fornecida pelo hackathon e passou a receber erro 400 em todas as rotas de mercado. Diagnóstico: o `app.js` não logava o `detail` do erro upstream (adicionado `console.error` para isso); com o log, a própria CoinGecko confirmou no corpo do erro que era uma chave do plano **Pro**, que exige `COINGECKO_BASE_URL=https://pro-api.coingecko.com/api/v3` e o cabeçalho `x-cg-pro-api-key` (o código só mandava `x-cg-demo-api-key`, fixo). Chaves Demo e Pro começam com o mesmo prefixo `CG-`, então não dá pra diferenciar pelo formato.
+- `backend/src/services/coingecko.js`: detecta automaticamente Demo vs Pro pela presença de `pro-api.coingecko.com` em `COINGECKO_BASE_URL` e envia o cabeçalho correspondente.
+- `backend/src/app.js`: loga `upstreamStatus`/`detail` no console do backend quando a CoinGecko devolve erro, pra facilitar diagnóstico de problemas parecidos no futuro.
+- Usuário setou `COINGECKO_BASE_URL=https://pro-api.coingecko.com/api/v3` no `.env` e confirmou que voltou a funcionar.
+- 116/116 testes continuam passando (nenhum teste dependia do nome do cabeçalho).
+
 ## Variáveis de ambiente necessárias
-Backend: `PORT`, `FRONTEND_URL`, `COINGECKO_API_KEY` (opcional), `COINGECKO_BASE_URL` (opcional), `SOLANA_RPC_URL` (opcional), `AI_API_KEY` (futuro), `SUPABASE_*` (só se usado).
+Backend: `PORT`, `FRONTEND_URL`, `COINGECKO_API_KEY` (opcional), `COINGECKO_BASE_URL` (opcional; usar `https://pro-api.coingecko.com/api/v3` se a chave for do plano Pro, como a do hackathon), `SOLANA_RPC_URL` (opcional), `AI_API_KEY` (futuro), `SUPABASE_*` (só se usado).
 Frontend: `VITE_API_URL`.
 
 ## Ambiente do usuário

@@ -26,7 +26,10 @@ async function request(path, params = {}) {
 
   const headers = { accept: 'application/json' };
   if (process.env.COINGECKO_API_KEY) {
-    headers['x-cg-demo-api-key'] = process.env.COINGECKO_API_KEY;
+    // Chaves do plano Pro exigem BASE_URL = https://pro-api.coingecko.com/api/v3
+    // e um cabeçalho diferente; detectamos pela URL configurada para funcionar com os dois planos.
+    const isPro = BASE_URL.includes('pro-api.coingecko.com');
+    headers[isPro ? 'x-cg-pro-api-key' : 'x-cg-demo-api-key'] = process.env.COINGECKO_API_KEY;
   }
 
   const controller = new AbortController();

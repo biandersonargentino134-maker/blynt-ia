@@ -27,6 +27,9 @@ app.use((req, res) => {
 // eslint-disable-next-line no-unused-vars
 app.use((err, req, res, next) => {
   if (err instanceof CoinGeckoError || err instanceof SolanaError || err instanceof AIError || err instanceof SimulationError) {
+    if (err instanceof CoinGeckoError && err.code === 'UPSTREAM_STATUS') {
+      console.error(`[CoinGecko] status ${err.upstreamStatus} — detalhe: ${err.detail}`);
+    }
     return res.status(err.status).json({ error: err.message, code: err.code });
   }
   console.error(err);
