@@ -1,0 +1,191 @@
+import { useMemo, useState } from 'react';
+import { Card, Notice } from './ui.jsx';
+import { SeverityBadge } from './AlertCard.jsx';
+import { simulateSwap, ApiError } from '../services/api.js';
+import { formatUsd, formatPct, shortAddress } from '../utils/format.js';
+
+// IDs da CoinGecko sugeridos para simular entrar num ativo que a carteira ainda não tem.
+const NEW_ASSET_PRESETS = [
+  { id: 'usd-coin', label: 'USDC' },
+  { id: 'tether', label: 'USDT' },
+  { id: 'bonk', label: 'BONK' },
+  { id: 'jupiter-exchange-solana', label: 'JUP' },
+  { id: 'raydium', label: 'RAY' },
+  { id: 'bitcoin', label: 'Bitcoin' },
+];
+
+function assetKey(p) {
+  return p.type === 'SOL' ? 'SOL' : p.mint;
+}
+function assetLabel(p) {
+  if (p.type === 'SOL') return 'SOL';
+  return p.symbol ?? `Token ${shortAddress(p.mint)}`;
+}
+
+function ConcentrationRow({ label, data }) {
+  return (
+    <div className="flex items-center justify-between text-sm">
+      <span className="text-muted">{label}</span>
+      <span className="font-medium">
+        {data.concentration ? `${data.concentration.symbol} · ${formatPct(data.concentration.pct, 1)}` : '—'}
+        <span className="ml-2 text-xs text-muted">HHI {data.hhi.toLocaleString('pt-BR')}</span>
+      </span>
+    </div>
+  );
+}
+
+function AlertsMini({ alerts }) {
+  if (alerts.length === 0) return <p className="mt-2 text-xs text-muted">Nenhum alerta pelos critérios atuais.</p>;
+  return (
+    <ul className="mt-2 space-y-2">
+      {alerts.map((a) => (
+        <li key={a.id} className="rounded-lg border border-line bg-surface-2 p-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium">{a.title}</span>
+            <SeverityBadge severity={a.severity} />
+          </div>
+          <p className="mt-1 text-xs text-muted">{a.description}</p>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export default function SimulatorCard({ address, positions }) {
+  const sorted = useMemo(() => [...positions].sort((a, b) => b.valueUsd - a.valueUsd), [positions]);
+  const [fromKey, setFromKey] = useState(sorted[0] ? assetKey(sorted[0]) : '');
+  const [toMode, setToMode] = useState('new'); // 'wallet' | 'new'
+  const [toWalletKey, setToWalletKey] = useState('');
+  const [toCustomId, setToCustomId] = useState('usd-coin');
+  const [percent, setPercent] = useState(30);
+  const [state, setState] = useState({ loading: false, error: null, data: null });
+
+  const toWalletOptions = sorted.filter((p) => assetKey(p) !== fromKey);
+  const to = toMode === 'wallet' ? toWalletKey || (toWalletOptions[0] ? assetKey(toWalletOptions[0]) : '') : toCustomId.trim().toLowerCase();
+
+  async function onSubmit(e) {
+    e.preventDefault();
+    if (!fromKey || !to) return;
+    setState({ loading: true, error: null, data: null });
+    try {
+      const data = await simulateSwap(address, { from: fromKey, to, percent });
+      setState({ loading: false, error: null, data });
+    } catch (err) {
+      setState({ loading: false, error: err instanceof ApiError ? err : new ApiError('Falha inesperada ao simular.'), data: null });
+    }
+  }
+
+  if (sorted.length === 0) return null;
+
+  return (
+    <Card className="mt-6 p-5">
+      <h2 className="text-sm font-semibold">Simulador "e se" de troca</h2>
+      <p className="mt-1 text-xs text-muted">
+        Simule trocar parte de um ativo por outro — sem nenhuma transação real — e veja como mudariam a concentração, o HHI e os alertas de risco.
+      </p>
+
+      <form onSubmit={onSubmit} className="mt-4 grid gap-4 md:grid-cols-[1fr_1fr_auto]">
+        <label className="text-sm">
+          <span className="mb-1 block text-xs text-muted">De (ativo a reduzir)</span>
+          <select
+            value={fromKey}
+            onChange={(e) => setFromKey(e.target.value)}
+            className="w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-sm"
+          >
+            {sorted.map((p) => (
+              <option key={assetKey(p)} value={assetKey(p)}>{assetLabel(p)} ({formatUsd(p.valueUsd)})</option>
+            ))}
+          </select>
+        </label>
+
+        <div className="text-sm">
+          <span className="mb-1 flex items-center gap-3 text-xs text-muted">
+            Para (ativo a aumentar)
+            <span className="flex rounded-lg border border-line text-xs">
+              <button type="button" onClick={() => setToMode('wallet')} className={`px-2 py-0.5 ${toMode === 'wallet' ? 'bg-neon/20 text-neon' : ''}`} disabled={toWalletOptions.length === 0}>
+                Já tenho
+              </button>
+              <button type="button" onClick={() => setToMode('new')} className={`px-2 py-0.5 ${toMode === 'new' ? 'bg-neon/20 text-neon' : ''}`}>
+                Novo ativo
+              </button>
+            </span>
+          </span>
+          {toMode === 'wallet' ? (
+            <select
+              value={toWalletKey || (toWalletOptions[0] ? assetKey(toWalletOptions[0]) : '')}
+              onChange={(e) => setToWalletKey(e.target.value)}
+              className="w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-sm"
+            >
+              {toWalletOptions.map((p) => (
+                <option key={assetKey(p)} value={assetKey(p)}>{assetLabel(p)} ({formatUsd(p.valueUsd)})</option>
+              ))}
+            </select>
+          ) : (
+            <>
+              <input
+                value={toCustomId}
+                onChange={(e) => setToCustomId(e.target.value)}
+                placeholder='ID da CoinGecko, ex.: "usd-coin"'
+                className="w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-sm"
+              />
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                {NEW_ASSET_PRESETS.map((p) => (
+                  <button
+                    key={p.id} type="button" onClick={() => setToCustomId(p.id)}
+                    className={`rounded-full border px-2 py-0.5 text-xs ${toCustomId === p.id ? 'border-neon text-neon' : 'border-line text-muted hover:text-neon'}`}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+
+        <div className="text-sm md:w-36">
+          <span className="mb-1 block text-xs text-muted">Percentual: {percent}%</span>
+          <input
+            type="range" min="1" max="100" value={percent}
+            onChange={(e) => setPercent(Number(e.target.value))}
+            className="w-full accent-neon"
+          />
+          <button
+            type="submit" disabled={state.loading || !fromKey || !to || fromKey === to}
+            className="mt-3 w-full rounded-lg bg-neon px-3 py-2 text-sm font-semibold text-black disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            {state.loading ? 'Simulando…' : 'Simular'}
+          </button>
+        </div>
+      </form>
+
+      {fromKey === to && <p className="mt-2 text-xs text-yellow-200">O ativo de origem e o de destino não podem ser o mesmo.</p>}
+      {state.error && <div className="mt-4"><Notice>{state.error.message}</Notice></div>}
+
+      {state.data && (
+        <div className="mt-5 border-t border-line pt-4">
+          <p className="text-sm">
+            Trocar <span className="font-medium">{formatPct(state.data.swap.percent, 0)}</span> de{' '}
+            <span className="font-medium">{state.data.swap.from.symbol}</span> ({formatUsd(state.data.swap.amountUsd)}) por{' '}
+            <span className="font-medium">{state.data.swap.to.symbol}</span>
+            {state.data.swap.to.isNew && <span className="text-xs text-muted"> (ativo novo na carteira)</span>}
+          </p>
+
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            <div className="rounded-lg border border-line p-3">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">Antes</h3>
+              <div className="mt-2"><ConcentrationRow label="Concentração" data={state.data.before} /></div>
+              <AlertsMini alerts={state.data.before.alerts} />
+            </div>
+            <div className="rounded-lg border border-line p-3">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">Depois (simulado)</h3>
+              <div className="mt-2"><ConcentrationRow label="Concentração" data={state.data.after} /></div>
+              <AlertsMini alerts={state.data.after.alerts} />
+            </div>
+          </div>
+
+          <p className="mt-4 text-xs text-muted">{state.data.disclaimer}</p>
+        </div>
+      )}
+    </Card>
+  );
+}

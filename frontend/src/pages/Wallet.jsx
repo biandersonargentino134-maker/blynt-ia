@@ -5,6 +5,7 @@ import { useAsync } from '../hooks/useAsync.js';
 import { getPortfolio } from '../services/api.js';
 import { PageHeader, Card, Stat, Loading, ErrorBox, Notice, Change, RefreshButton, CopyButton } from '../components/ui.jsx';
 import { DonutChart, groupForChart } from '../components/charts.jsx';
+import SimulatorCard from '../components/SimulatorCard.jsx';
 import AddressBar from '../components/AddressBar.jsx';
 import { formatUsd, formatPct, formatAmount, shortAddress, formatTime } from '../utils/format.js';
 
@@ -140,6 +141,8 @@ export default function Wallet() {
           <div className="mt-4">
             <Link to="/risk" className="text-sm text-neon hover:underline">Ver análise de riscos desta carteira →</Link>
           </div>
+
+          {positions.length > 0 && <SimulatorCard address={data.address} positions={positions} />}
         </>
       )}
     </section>

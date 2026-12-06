@@ -65,3 +65,7 @@ export async function apiPost(path, body, { signal } = {}) {
 // message: texto da pergunta; address: carteira pública opcional; history: [{ role: 'user'|'assistant', text }]
 export const askAgent = ({ message, address, history }, options) =>
   apiPost('/api/ai/agent', { message, ...(address ? { address } : {}), ...(history?.length ? { history } : {}) }, options);
+
+// from/to: "SOL", o mint de um token da carteira, ou (só "to") um ID da CoinGecko. percent: 1 a 100.
+export const simulateSwap = (address, { from, to, percent }, options) =>
+  apiPost(`/api/wallet/${address}/simulate-swap`, { from, to, percent }, options);
