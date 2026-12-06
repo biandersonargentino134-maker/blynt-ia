@@ -38,3 +38,31 @@ export function parseMint(value) {
   }
   return value.trim();
 }
+
+// id: um único ID da CoinGecko (ex.: "solana").
+export function parseAssetId(value) {
+  const id = typeof value === 'string' ? value.trim().toLowerCase() : '';
+  if (!id || !ID_PATTERN.test(id)) {
+    throw new ToolArgError('"id" deve ser um único ID da CoinGecko (ex.: "solana", "bitcoin").');
+  }
+  return id;
+}
+
+const ALLOWED_DAYS = [7, 30, 90];
+export function parseDays(value) {
+  if (value === undefined || value === null) return 7;
+  const n = Number(value);
+  if (!ALLOWED_DAYS.includes(n)) {
+    throw new ToolArgError(`"days" deve ser um destes valores: ${ALLOWED_DAYS.join(', ')}.`);
+  }
+  return n;
+}
+
+// query: nome ou ID de uma categoria da CoinGecko (ex.: "solana-ecosystem", "meme").
+export function parseCategoryQuery(value) {
+  const q = typeof value === 'string' ? value.trim() : '';
+  if (!q || q.length > 60) {
+    throw new ToolArgError('"category" deve ser o nome ou ID de uma categoria da CoinGecko (ex.: "solana-ecosystem").');
+  }
+  return q;
+}

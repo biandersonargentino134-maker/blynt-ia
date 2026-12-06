@@ -330,12 +330,22 @@ O quê: simular trocar uma % do valor de um ativo (SOL ou mint já na carteira) 
 - **Interface visual:** novo componente `frontend/src/components/SimulatorCard.jsx`, integrado na página Carteira (`pages/Wallet.jsx`) logo abaixo da tabela de posições. Select "De" (ativos reais da carteira), "Para" com dois modos ("Já tenho" = outro ativo da carteira; "Novo ativo" = ID da CoinGecko, com atalhos USDC/USDT/BONK/JUP/RAY/Bitcoin), slider de percentual, e comparação Antes/Depois (concentração, HHI, alertas) lado a lado. Nova função `simulateSwap()` em `services/api.js`.
 - Teste real do usuário com dados reais, dois cenários: troca por USDC (concentração 86,7%→60,7%, HHI 7.601→4.444) e por Bitcoin/ativo totalmente novo (concentração 86,6%→60,6%, HHI 7.578→4.431); alertas caindo de Alta pra Média nos dois casos.
 
+## Mais dados da CoinGecko no agente — CONCLUÍDA (backend, agente e rotas REST, testados de ponta a ponta, 06/12/2026)
+O quê: 3 capacidades novas usando dados que a CoinGecko já expõe no plano Demo gratuito.
+- **Histórico de preço** (`getMarketChart` em `services/coingecko.js`): `GET /api/market/history/:id?days=7|30|90`, reduzido a no máx. 90 pontos diários (1 valor/dia UTC) + resumo (início, fim, variação %, mín, máx). Ferramenta do agente `get_price_history({id, days})`.
+- **Moedas/categorias em alta** (`getTrending`): `GET /api/market/trending`, top 10 moedas + top 5 categorias buscadas nas últimas 24h. Ferramenta `get_trending()` (sem parâmetros).
+- **Dados de categoria** (`getCategoryMarket`, redesenhada): `GET /api/market/categories/:query`. Ferramenta `get_category_market({category})`.
+- **Problema encontrado e corrigido:** a primeira versão usava o endpoint oficial `/coins/categories` (campos `market_cap`, `volume_24h` etc.), que bateu nos testes mockados mas devolveu **`null` em todos os campos** no teste real do usuário — e ele confirmou com um curl direto na API da CoinGecko que isso acontece nas 783 categorias, não é bug nosso. Resolvido usando `/coins/categories/list` (id+nome, confiável) para achar a categoria, depois `/coins/markets?category=` (endpoint já usado em outro lugar e comprovado confiável) para pegar as 10 maiores moedas da categoria por valor de mercado, com um aviso (`disclaimer`) deixando claro que é o top 10, não o agregado da categoria inteira.
+- Cache separado de 5 min (`LONG_CACHE_TTL_MS`) para os 3, por serem dados que mudam mais devagar que preço.
+- Prompt do sistema (`config/agent.js`) avisa que histórico é dado passado (nunca projetar futuro) e que "em alta" reflete só popularidade de busca, não qualidade/segurança/recomendação.
+- Testes: `agentTools.test.js` (+casos para as 3 ferramentas, válidos e inválidos), `market.test.js` (+rotas, reescrito pra categorias após o redesenho), contagem de ferramentas 6→9 em `agentTools.test.js`/`agent.test.js`. Suíte completa: **116/116**.
+- Teste real do usuário: as 3 rotas REST confirmadas via PowerShell com dados reais (SOL variando de US$ 90,06 a US$ 61,82 em 30 dias; trending com TRUMP/BTC/SOL/ETH etc.; categoria `solana-ecosystem` com USDT/USDC/SOL/Chainlink/WBTC e outros, preços e market caps corretos). Depois confirmado também pela página Agente, com perguntas em linguagem natural ("Como o preço do SOL variou nos últimos 30 dias?", "Quais moedas estão em alta na CoinGecko agora?", "Quais são as maiores moedas do ecossistema Solana?"), agente chamando a ferramenta certa em cada caso e respondendo com os dados reais, avisos e badge de "Dados consultados" corretos na interface.
+
 ## Última tarefa concluída
-Simulador "e se" de carteira — funcionalidade completa (backend, ferramenta do agente e interface visual), testada de ponta a ponta pelo usuário.
+Mais dados da CoinGecko no agente — histórico de preço, moedas em alta (trending) e dados de categoria, testados de ponta a ponta (REST + chat do agente) pelo usuário.
 
 ## Próxima tarefa exata
-1. Próxima funcionalidade extra da lista: mais dados da CoinGecko no agente (histórico de preço 7/30/90 dias, moedas em alta/trending, categorias como ecossistema Solana); verificar antes quais endpoints o plano Demo da CoinGecko libera.
-2. Depois dela: alertas explicados pela IA (botão "Explicar" num alerta novo/agravado).
+1. Próxima funcionalidade extra da lista: alertas explicados pela IA (botão "Explicar" num alerta novo/agravado que pede ao agente uma explicação em linguagem simples).
 3. Opcional (pode ficar para depois, é só polimento): aviso visual direto na tabela da página Carteira para tokens arriscados.
 4. Itens represados, sem pressa: deploy na Vercel (`docs/DEPLOY.md`), revisar README/documentação para a entrega do hackathon, calibração do HHI (decisão pendente da Tarefa 06), teste real da Phantom, conferir no Solscan os mints de mSOL/JitoSOL/WIF/PYTH/JTO/RAY/ORCA.
 

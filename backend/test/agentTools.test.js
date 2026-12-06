@@ -25,12 +25,28 @@ const fakes = {
     after: { concentration: { key: from, symbol: from, pct: 70 }, hhi: 5000, summary: { level: 'medium' }, alerts: [] },
     disclaimer: 'd',
   }),
+  getMarketChart: async (id, days) => ({
+    id, days, points: [{ date: '2026-12-01', value: 100 }, { date: '2026-12-02', value: 110 }],
+    summary: { startUsd: 100, endUsd: 110, changePct: 10, minUsd: 100, maxUsd: 110 }, fetchedAt: 'T',
+  }),
+  getTrending: async () => ({
+    coins: [{ id: 'pepe', symbol: 'pepe', name: 'Pepe', marketCapRank: 40 }],
+    categories: [{ id: 'meme-token', name: 'Meme', marketCapChange24hPct: 5 }], fetchedAt: 'T',
+  }),
+  getCategoryMarket: async (query) => ({
+    id: 'solana-ecosystem', name: 'Solana Ecosystem', coinsShown: 2,
+    topCoins: [
+      { id: 'solana', symbol: 'sol', name: 'Solana', priceUsd: 150, marketCapUsd: 7e10, volume24hUsd: 2e9, change24hPct: 1.5 },
+      { id: 'raydium', symbol: 'ray', name: 'Raydium', priceUsd: 1.2, marketCapUsd: 3e8, volume24hUsd: 5e7, change24hPct: -2.1 },
+    ],
+    disclaimer: 'd', fetchedAt: 'T',
+  }),
 };
 const tools = createTools(fakes);
 
 test('declarações têm nome, descrição e parâmetros; 5 ferramentas', () => {
   const decl = listToolDeclarations(tools);
-  assert.deepEqual(decl.map((d) => d.name), ['get_market_prices', 'get_market_risks', 'get_wallet_portfolio', 'check_token_safety', 'get_wallet_risks', 'simulate_wallet_swap']);
+  assert.deepEqual(decl.map((d) => d.name), ['get_market_prices', 'get_market_risks', 'get_wallet_portfolio', 'check_token_safety', 'get_wallet_risks', 'simulate_wallet_swap', 'get_price_history', 'get_trending', 'get_category_market']);
   for (const d of decl) { assert.ok(d.description.length > 20); assert.equal(d.parameters.type, 'object'); assert.equal(d.execute, undefined); }
   assert.deepEqual(decl[2].parameters.required, ['address']);
   assert.deepEqual(decl[3].parameters.required, ['mint']);
@@ -124,6 +140,43 @@ test('simulate_wallet_swap: erro de simulação (ex.: ativo não encontrado) vir
   assert.equal(r.error.code, 'FROM_NOT_FOUND');
 });
 
+test('get_price_history: valida id e days, devolve pontos e resumo', async () => {
+  const r = await executeTool('get_price_history', { id: 'solana', days: 30 }, tools);
+  assert.equal(r.ok, true);
+  assert.equal(r.data.days, 30);
+  assert.equal(r.data.summary.changePct, 10);
+  assert.equal((await executeTool('get_price_history', { id: 'bit coin!' }, tools)).error.code, 'INVALID_ARGS');
+  assert.equal((await executeTool('get_price_history', { id: 'solana', days: 15 }, tools)).error.code, 'INVALID_ARGS');
+});
+
+test('get_price_history: days padrão é 7 quando omitido', async () => {
+  const r = await executeTool('get_price_history', { id: 'solana' }, tools);
+  assert.equal(r.ok, true);
+});
+
+test('get_trending: devolve moedas e categorias', async () => {
+  const r = await executeTool('get_trending', {}, tools);
+  assert.equal(r.ok, true);
+  assert.equal(r.data.coins[0].id, 'pepe');
+  assert.equal(r.data.categories[0].id, 'meme-token');
+});
+
+test('get_category_market: valida "category" e devolve as maiores moedas da categoria', async () => {
+  const r = await executeTool('get_category_market', { category: 'solana-ecosystem' }, tools);
+  assert.equal(r.ok, true);
+  assert.equal(r.data.coinsShown, 2);
+  assert.equal(r.data.topCoins[0].id, 'solana');
+  assert.equal((await executeTool('get_category_market', {}, tools)).error.code, 'INVALID_ARGS');
+  assert.equal((await executeTool('get_category_market', { category: '' }, tools)).error.code, 'INVALID_ARGS');
+});
+
+test('get_category_market: categoria não encontrada vira NOT_FOUND', async () => {
+  const notFound = createTools({ ...fakes, getCategoryMarket: async () => { throw new CoinGeckoError('não achei', { status: 404, code: 'NOT_FOUND' }); } });
+  const r = await executeTool('get_category_market', { category: 'xyz' }, notFound);
+  assert.equal(r.ok, false);
+  assert.equal(r.error.code, 'NOT_FOUND');
+});
+
 test('erros: ferramenta desconhecida, argumentos inválidos, falha do upstream, falha inesperada', async () => {
   assert.equal((await executeTool('nao_existe', {}, tools)).error.code, 'TOOL_NOT_FOUND');
   assert.equal((await executeTool('get_wallet_risks', { address: 'x' }, tools)).error.code, 'INVALID_ARGS');
@@ -143,7 +196,7 @@ test('erros: ferramenta desconhecida, argumentos inválidos, falha do upstream, 
 
 test('rotas: GET /api/ai/tools e POST com ferramenta desconhecida / argumento inválido', async () => {
   const list = await (await fetch(`${base}/api/ai/tools`)).json();
-  assert.equal(list.tools.length, 6);
+  assert.equal(list.tools.length, 9);
   const nf = await fetch(`${base}/api/ai/tools/xyz`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
   assert.equal(nf.status, 404);
   const bad = await fetch(`${base}/api/ai/tools/get_wallet_risks`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ address: 'abc' }) });

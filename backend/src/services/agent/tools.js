@@ -1,9 +1,9 @@
-import { getMarkets, CoinGeckoError } from '../coingecko.js';
+import { getMarkets, getMarketChart, getTrending, getCategoryMarket, CoinGeckoError } from '../coingecko.js';
 import { getPortfolio } from '../portfolio.js';
 import { getMarketRisks, getWalletRisks } from '../risk.js';
 import { getTokenMintInfo, isMintRisky, SolanaError } from '../solana.js';
 import { simulateSwap, SimulationError } from '../simulate.js';
-import { parseAssetIds, parseAddress, parseMint, ToolArgError } from './validation.js';
+import { parseAssetIds, parseAddress, parseMint, parseAssetId, parseDays, parseCategoryQuery, ToolArgError } from './validation.js';
 
 const MAX_POSITIONS = 10;
 const MAX_ALERTS = 30;
@@ -40,7 +40,7 @@ function compactRisks(risks) {
 // Cada ferramenta: declaração neutra (nome, descrição, parâmetros) + execução com argumentos validados.
 // `deps` permite trocar os serviços nos testes.
 export function createTools(deps = {}) {
-  const svc = { getMarkets, getPortfolio, getMarketRisks, getWalletRisks, getTokenMintInfo, simulateSwap, ...deps };
+  const svc = { getMarkets, getPortfolio, getMarketRisks, getWalletRisks, getTokenMintInfo, simulateSwap, getMarketChart, getTrending, getCategoryMarket, ...deps };
   return [
     {
       name: 'get_market_prices',
@@ -135,6 +135,44 @@ export function createTools(deps = {}) {
           after: { ...result.after, alerts: compactAlerts(result.after.alerts) },
           disclaimer: result.disclaimer,
         };
+      },
+    },
+    {
+      name: 'get_price_history',
+      description: 'Histórico de preço em USD de um criptoativo (1 ponto por dia) nos últimos 7, 30 ou 90 dias, com resumo (preço inicial/final, variação no período, mínima e máxima).',
+      parameters: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', description: 'ID da CoinGecko do ativo, ex.: "solana", "bitcoin".' },
+          days: { type: 'number', description: 'Período em dias: 7, 30 ou 90. Padrão: 7.' },
+        },
+        required: ['id'],
+      },
+      async execute(args) {
+        const id = parseAssetId(args.id);
+        const days = parseDays(args.days);
+        return svc.getMarketChart(id, days);
+      },
+    },
+    {
+      name: 'get_trending',
+      description: 'Moedas e categorias mais buscadas na CoinGecko nas últimas 24h (não é recomendação nem indica qualidade do ativo, só popularidade de busca).',
+      parameters: { type: 'object', properties: {} },
+      async execute() {
+        return svc.getTrending();
+      },
+    },
+    {
+      name: 'get_category_market',
+      description: 'Lista as maiores moedas (por valor de mercado) de uma categoria de criptoativos (ex.: "solana-ecosystem", "meme-token"), com preço, valor de mercado, volume e variação 24h de cada uma. Não é o total agregado da categoria inteira, só das moedas listadas.',
+      parameters: {
+        type: 'object',
+        properties: { category: { type: 'string', description: 'Nome ou ID da categoria, ex.: "solana-ecosystem".' } },
+        required: ['category'],
+      },
+      async execute(args) {
+        const query = parseCategoryQuery(args.category);
+        return svc.getCategoryMarket(query);
       },
     },
   ];

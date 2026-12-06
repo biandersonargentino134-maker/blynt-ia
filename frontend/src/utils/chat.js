@@ -9,6 +9,9 @@ export const TOOL_LABELS = {
   check_token_safety: 'Segurança do token (on-chain)',
   get_wallet_risks: 'Riscos da carteira',
   simulate_wallet_swap: 'Simulação "e se" de troca',
+  get_price_history: 'Histórico de preço',
+  get_trending: 'Moedas em alta (trending)',
+  get_category_market: 'Dados da categoria',
 };
 
 // Histórico enviado ao backend: só perguntas e respostas, as últimas 10, sem a pergunta atual.

@@ -65,7 +65,7 @@ test('resposta direta sem ferramentas', async () => {
   assert.equal(r.answer, 'Olá! Posso ajudar com mercado e carteiras.');
   assert.deepEqual(r.toolsUsed, []);
   assert.equal(r.modelCalls, 1);
-  assert.equal(provider.calls[0].tools.length, 6);
+  assert.equal(provider.calls[0].tools.length, 9);
 });
 
 test('uma ferramenta: executa, devolve o resultado ao modelo e responde', async () => {
@@ -161,7 +161,7 @@ test('POST /api/ai/agent de ponta a ponta com o Gemini simulado (Interactions AP
   assert.ok(sent[0].url.endsWith('/interactions'));
   assert.equal(sent[0].headers['x-goog-api-key'], 'chave-de-teste-123');
   assert.equal(sent[0].body.store, false);
-  assert.equal(sent[0].body.tools.length, 6);
+  assert.equal(sent[0].body.tools.length, 9);
   assert.equal(sent[0].body.tools[0].type, 'function');
   assert.ok(sent[0].body.system_instruction.includes(ADDR));
   assert.deepEqual(sent[0].body.input, [{ type: 'user_input', content: 'preço do bitcoin?' }]);

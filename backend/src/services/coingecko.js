@@ -1,6 +1,7 @@
 const BASE_URL = process.env.COINGECKO_BASE_URL || 'https://api.coingecko.com/api/v3';
 const TIMEOUT_MS = 8000;
 const CACHE_TTL_MS = 60 * 1000;
+const LONG_CACHE_TTL_MS = 5 * 60 * 1000; // histórico, trending e categorias mudam devagar
 
 const cache = new Map();
 
@@ -174,4 +175,124 @@ export async function getSolanaTokenPrices(mints, batchSize = 100) {
     }
   }
   return { prices, errors };
+}
+
+const MAX_HISTORY_POINTS = 90;
+
+// Reduz a série a 1 ponto por dia (o último do dia, em UTC), para caber num número previsível
+// de tokens mesmo que a CoinGecko devolva granularidade horária.
+function downsampleDaily(points) {
+  const byDay = new Map();
+  for (const [ts, value] of points) {
+    const day = new Date(ts).toISOString().slice(0, 10);
+    byDay.set(day, { date: day, value: num(value) }); // o último do dia sobrescreve os anteriores
+  }
+  return [...byDay.values()].slice(-MAX_HISTORY_POINTS);
+}
+
+// Histórico de preço de um ativo (endpoint /coins/{id}/market_chart). `days`: 7, 30 ou 90.
+// Retorna 1 ponto por dia (data + preço em USD) e um resumo (variação no período, mínima, máxima).
+export async function getMarketChart(id, days) {
+  const key = `chart:${id}:${days}`;
+  const cached = cache.get(key);
+  if (cached && Date.now() - cached.at < LONG_CACHE_TTL_MS) {
+    return { ...cached.value, cached: true };
+  }
+
+  let data;
+  try {
+    data = await request(`/coins/${id}/market_chart`, { vs_currency: 'usd', days: String(days), interval: 'daily' });
+  } catch (err) {
+    if (err instanceof CoinGeckoError && err.upstreamStatus === 404) {
+      throw new CoinGeckoError(`Ativo "${id}" não encontrado na CoinGecko.`, { status: 404, code: 'NOT_FOUND' });
+    }
+    throw err;
+  }
+  const prices = Array.isArray(data?.prices) ? data.prices : null;
+  if (!prices) throw new CoinGeckoError('Resposta inesperada da CoinGecko.', { code: 'BAD_RESPONSE' });
+
+  const series = downsampleDaily(prices);
+  const values = series.map((p) => p.value).filter((v) => v !== null);
+  const first = values[0] ?? null;
+  const last = values[values.length - 1] ?? null;
+  const changePct = first && last && first > 0 ? Math.round(((last - first) / first) * 10000) / 100 : null;
+
+  const value = {
+    id, days, points: series,
+    summary: {
+      startUsd: first, endUsd: last, changePct,
+      minUsd: values.length ? Math.min(...values) : null,
+      maxUsd: values.length ? Math.max(...values) : null,
+    },
+    fetchedAt: new Date().toISOString(),
+  };
+  cache.set(key, { at: Date.now(), value });
+  return { ...value, cached: false };
+}
+
+// Moedas, NFTs e categorias em alta nas buscas da CoinGecko nas últimas 24h (/search/trending).
+export async function getTrending() {
+  const key = 'trending';
+  const cached = cache.get(key);
+  if (cached && Date.now() - cached.at < LONG_CACHE_TTL_MS) {
+    return { ...cached.value, cached: true };
+  }
+  const data = await request('/search/trending');
+  const coins = Array.isArray(data?.coins)
+    ? data.coins.slice(0, 10).map((c) => ({
+      id: c.item?.id, symbol: c.item?.symbol, name: c.item?.name, marketCapRank: num(c.item?.market_cap_rank),
+    }))
+    : [];
+  const categories = Array.isArray(data?.categories)
+    ? data.categories.slice(0, 5).map((c) => ({ id: c.id, name: c.name, marketCapChange24hPct: num(c.market_cap_1h_change) }))
+    : [];
+  const value = { coins, categories, fetchedAt: new Date().toISOString() };
+  cache.set(key, { at: Date.now(), value });
+  return { ...value, cached: false };
+}
+
+// Lista de categorias (endpoint /coins/categories/list: só "category_id" + "name", sem dado de
+// mercado). O endpoint /coins/categories (que traria valor de mercado agregado da categoria
+// pronto) devolve null em todos os campos no plano gratuito da CoinGecko — por isso resolvemos
+// o ID aqui e buscamos as moedas da categoria via /coins/markets?category=, que tem dado real.
+async function getCategoryList() {
+  const key = 'categories-list';
+  const cached = cache.get(key);
+  if (cached && Date.now() - cached.at < LONG_CACHE_TTL_MS) return cached.value;
+  const data = await request('/coins/categories/list');
+  if (!Array.isArray(data)) throw new CoinGeckoError('Resposta inesperada da CoinGecko.', { code: 'BAD_RESPONSE' });
+  cache.set(key, { at: Date.now(), value: data });
+  return data;
+}
+
+const MAX_CATEGORY_COINS = 10;
+
+// Dados de mercado das maiores moedas de uma categoria (ex.: "solana-ecosystem", "meme-token").
+// Casa a categoria por ID exato ou, na falta, por nome (sem acento/caixa) contendo o termo buscado,
+// depois lista as maiores moedas dela via /coins/markets (dado real; o total/volume agregado da
+// categoria não é somado aqui porque cobriria só as moedas listadas, não a categoria inteira).
+export async function getCategoryMarket(query) {
+  const list = await getCategoryList();
+  const norm = (s) => (s ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  const q = norm(query);
+  const found = list.find((c) => c.category_id === query) ?? list.find((c) => norm(c.name).includes(q));
+  if (!found) {
+    throw new CoinGeckoError(`Categoria "${query}" não encontrada na CoinGecko.`, { status: 404, code: 'NOT_FOUND' });
+  }
+
+  const data = await request('/coins/markets', {
+    vs_currency: 'usd', category: found.category_id, order: 'market_cap_desc',
+    per_page: String(MAX_CATEGORY_COINS), page: '1', price_change_percentage: '24h',
+  });
+  if (!Array.isArray(data)) throw new CoinGeckoError('Resposta inesperada da CoinGecko.', { code: 'BAD_RESPONSE' });
+  const topCoins = data.map(normalizeMarketItem).map((a) => ({
+    id: a.id, symbol: a.symbol, name: a.name, priceUsd: a.priceUsd, marketCapUsd: a.marketCapUsd,
+    volume24hUsd: a.volume24hUsd, change24hPct: a.change24hPct,
+  }));
+
+  return {
+    id: found.category_id, name: found.name, coinsShown: topCoins.length, topCoins,
+    disclaimer: `Mostra as ${topCoins.length} maiores moedas da categoria por valor de mercado, não o total agregado da categoria inteira.`,
+    fetchedAt: new Date().toISOString(),
+  };
 }
