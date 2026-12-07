@@ -91,15 +91,22 @@ export function evaluateWalletRisks(portfolio, rules = RISK_RULES) {
 
     // 2. Diversificação (HHI)
     const hhi = groups.reduce((acc, g) => acc + g.sharePct * g.sharePct, 0);
-    const hhiSeverity = levelAtLeast(hhi, rules.hhi);
+    let hhiSeverity = levelAtLeast(hhi, rules.hhi);
+    // A causa mais comum de HHI alto é a mesma concentração já sinalizada acima: evita
+    // dois alertas "altos" pela mesma causa raiz rebaixando o HHI para "médio" nesse caso.
+    const hhiDowngraded = hhiSeverity === 'high' && concSeverity === 'high';
+    if (hhiDowngraded) hhiSeverity = 'medium';
     if (hhiSeverity) {
+      const downgradeNote = hhiDowngraded
+        ? ' Severidade limitada a média porque já há alerta de concentração alta pela mesma causa.'
+        : '';
       alerts.push({
         id: 'diversification:hhi', rule: 'LOW_DIVERSIFICATION', severity: hhiSeverity,
         title: 'Baixa diversificação',
-        description: `Índice HHI de ${fmt(hhi, 0)} (0 = muito diversificada, 10000 = um único ativo) com ${groups.length} ativo(s) precificado(s).`,
+        description: `Índice HHI de ${fmt(hhi, 0)} (0 = muito diversificada, 10000 = um único ativo) com ${groups.length} ativo(s) precificado(s).${downgradeNote}`,
         subject: { type: 'portfolio', id: 'portfolio' },
         indicator: 'hhi', value: Math.round(hhi), unit: 'pontos', threshold: rules.hhi, period: 'snapshot',
-        criterion: `Média a partir de ${rules.hhi.medium} e alta a partir de ${rules.hhi.high} (escala 0–10000).`,
+        criterion: `Média a partir de ${rules.hhi.medium} e alta a partir de ${rules.hhi.high} (escala 0–10000). Quando a concentração no maior ativo já está alta, o HHI fica limitado a média para não contar duas vezes o mesmo problema.`,
       });
     }
 

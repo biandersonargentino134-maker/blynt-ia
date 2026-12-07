@@ -45,6 +45,41 @@ test('concentração considera SOL + wSOL e classifica como alta', () => {
   assert.equal(r.summary.level, 'high');
 });
 
+test('HHI é rebaixado para média quando a concentração já é alta (mesma causa)', () => {
+  // SOL+wSOL = 80% (concentração alta) -> HHI = 80² + 20² = 6800 (seria "alta" sozinho, >= 5000)
+  const r = evaluateWalletRisks({
+    totals: totals(),
+    positions: [
+      pos({ mint: WSOL, symbol: 'wSOL', valueUsd: 700 }),
+      pos({ type: 'SOL', symbol: 'SOL', valueUsd: 100 }),
+      pos({ mint: USDC, symbol: 'USDC', valueUsd: 200 }),
+    ],
+  });
+  const hhi = r.alerts.find((x) => x.rule === 'LOW_DIVERSIFICATION');
+  assert.equal(hhi.severity, 'medium');
+  assert.ok(hhi.description.includes('já há alerta de concentração alta'));
+  // só 1 alerta "high" no resumo (concentração), não 2, mesmo com HHI tecnicamente alto
+  assert.equal(r.summary.high, 1);
+  assert.equal(r.summary.medium, 1);
+});
+
+test('HHI mantém severidade alta quando a concentração do maior ativo está só em média', () => {
+  // top = 65% (banda média, 50–70) mas HHI = 65² + 30² + 5² = 5150 (>= 5000, alta)
+  const r = evaluateWalletRisks({
+    totals: totals(),
+    positions: [
+      pos({ mint: 'A', symbol: 'A', valueUsd: 65 }),
+      pos({ mint: 'B', symbol: 'B', valueUsd: 30 }),
+      pos({ mint: 'C', symbol: 'C', valueUsd: 5 }),
+    ],
+  });
+  const conc = r.alerts.find((x) => x.rule === 'CONCENTRATION');
+  const hhi = r.alerts.find((x) => x.rule === 'LOW_DIVERSIFICATION');
+  assert.equal(conc.severity, 'medium');
+  assert.equal(hhi.severity, 'high');
+  assert.ok(!hhi.description.includes('já há alerta de concentração alta'));
+});
+
 test('limiares de concentração: abaixo de 50 não alerta, 50–70 média', () => {
   const mk = (a, b) => evaluateWalletRisks({ totals: totals(), positions: [pos({ mint: 'A', symbol: 'A', valueUsd: a }), pos({ mint: 'B', symbol: 'B', valueUsd: b })] });
   assert.equal(mk(45, 55).alerts.find((x) => x.rule === 'CONCENTRATION').severity, 'medium');

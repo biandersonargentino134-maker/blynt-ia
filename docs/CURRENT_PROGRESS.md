@@ -1,6 +1,6 @@
 # Blynt IA — Progresso Atual
 
-**Atualizado em:** 2026-12-06 (novo visual)
+**Atualizado em:** 2026-12-07
 
 ## Fase atual
 Dia 11 — Funcionalidades extras pós-MVP, para reforçar a submissão do hackathon. Tarefas 01 a 09 e Partes 1 a 4 da IA concluídas; os 5 módulos estão implementados e testados.
@@ -359,7 +359,7 @@ O quê: botão "Explicar" nos itens de histórico "Novo alerta"/"Agravou" (pági
 - Teste real do usuário: chamada direta via PowerShell confirmada com resposta real do Gemini; depois, pela interface (após afrouxar temporariamente um limiar de risco só para gerar um alerta novo de teste, revertido em seguida), o botão "Explicar" apareceu no histórico e mostrou a explicação da IA corretamente.
 - Troubleshooting durante o teste: histórico tinha eventos antigos (de antes dessa mudança) sem os campos novos, então o botão não aparecia neles (esperado); trocar de carteira sempre cria uma fonte de monitoramento nova (chave inclui o endereço), então nunca gera "Novo alerta" por troca de endereço, só por mudança real nos alertas da mesma carteira/fonte. Alertas de queda de preço (`positionDrop24h`) só dispersam com variação negativa; a regra de volatilidade (`volatility24h`) foi a que funcionou para forçar um alerta de teste, por ser sempre positiva.
 
-## Novo visual do site — IMPLEMENTADO, aguardando teste do usuário no PC dele (06/12/2026)
+## Novo visual do site — CONCLUÍDA (implementado 06/12, validado pelo usuário com dados reais em 07/12/2026)
 Pedido do usuário: visual atual muito genérico; quer algo ousado, inspirado na CoinGecko com a paleta roxo/azul/verde da Solana, tema claro e escuro alternável, mexendo em cores, tipografia, layout, tabelas/gráficos e chat. Direção aprovada pelo usuário a partir de prévias (prints com dados simulados); ele pediu o tema escuro com cores mais vivas e aprovou a versão 2.
 - Tokens novos em `index.css` (ver ARCHITECTURE D31), tema claro/escuro com botão sol/lua no topo (`ThemeContext.jsx` + script no `index.html`).
 - Fontes Bricolage Grotesque (títulos) e Onest (texto/tabelas) via npm: **precisa rodar `npm install` no `frontend`**.
@@ -368,15 +368,23 @@ Pedido do usuário: visual atual muito genérico; quer algo ousado, inspirado na
 - Removidos: rótulos "MÓDULO 0X" em caixa alta, verde neon, "→" em links, separadores "·".
 - Contraste de texto conferido (≥ 4,5:1) nos dois temas; paleta do gráfico de pizza validada nos dois temas.
 - Testes do frontend 16/16, build ok. Nenhuma mudança no backend.
-- Pendente: teste visual real do usuário com dados reais (CoinGecko/Solana) no PC dele.
+- Teste real do usuário: depois de `npm install` (as fontes novas são dependências), as 5 páginas abriram com dados reais, a troca de tema funciona e a faixa do espectro e os ícones das moedas aparecem corretamente.
+
+## Itens menores pós-visual — 07/12/2026
+Três itens represados resolvidos nesta rodada (o quarto, teste real da Phantom, depende do usuário testar com a extensão de verdade e não foi feito aqui):
+
+- **Conferência dos mints no Solscan — CONCLUÍDA.** Os 7 mints de `backend/src/config/tokens.js` (mSOL, JitoSOL, WIF, PYTH, JTO, RAY, ORCA) foram conferidos contra múltiplas fontes independentes (Coinbase, documentação oficial do Raydium/Orca/Jito, auditorias públicas) e todos batem exatamente com o que já estava cadastrado. Nenhuma mudança de código.
+- **Calibração do HHI — CONCLUÍDA.** Problema: quando um ativo concentra demais a carteira, os alertas "Concentração" e "Baixa diversificação (HHI)" disparavam juntos como "alto", inflando a contagem por uma única causa raiz. Solução escolhida (recomendação própria, aprovada pelo usuário): quando a Concentração já é alta, o HHI é rebaixado para "médio" (nunca escondido — ainda aparece, só não conta como um segundo alerta alto). Implementado em `backend/src/services/risk.js` (função `evaluateWalletRisks`); a descrição e o critério do alerta de HHI explicam a regra quando ela é aplicada. 2 testes novos em `backend/test/risk.test.js` cobrindo o rebaixamento e o caso em que o HHI continua alto sozinho (concentração só média). Suíte completa: **127/127**.
+- **Aviso visual de risco na tabela da Carteira — CONCLUÍDA, validada pelo usuário com dados reais em 07/12/2026.** Cada linha da tabela de posições (`frontend/src/pages/Wallet.jsx`) mostra um selo colorido ("Risco alto"/"Risco médio"/"Risco baixo") ao lado do nome do ativo quando há pelo menos um alerta ativo pra aquele ativo especificamente (reaproveita as cores e rótulos de `AlertCard.jsx`). SOL e wSOL são tratados como o mesmo ativo pro selo (mesma regra de agrupamento do backend). Busca os riscos (`getWalletRisks`) em paralelo à busca do portfólio; se a rota de riscos falhar, a página da Carteira continua funcionando normalmente, só sem os selos. Build (`npm run build`) e suíte do frontend (16/16) ok.
+  - Teste real do usuário: carteira com 100% concentrada em SOL (HHI 9.996) mostrou o selo "Risco alto" corretamente ao lado de SOL na tabela.
 
 ## Última tarefa concluída
-Alertas explicados pela IA — botão "Explicar" no histórico de alertas, testado de ponta a ponta (REST + interface) pelo usuário.
+Os 3 itens menores pós-visual: calibração do HHI, conferência dos mints no Solscan e selo de risco na tabela da Carteira — todos validados (o selo com dados reais em 07/12/2026, carteira 100% concentrada em SOL mostrando "Risco alto" corretamente).
 
 ## Próxima tarefa exata
-1. Funcionalidades extras pós-MVP concluídas (4/4). Itens represados, sem ordem fixa: deploy na Vercel (`docs/DEPLOY.md`), revisar README/documentação para a entrega do hackathon, calibração do HHI (decisão pendente da Tarefa 06), teste real da Phantom, conferir no Solscan os mints de mSOL/JitoSOL/WIF/PYTH/JTO/RAY/ORCA, aviso visual de risco direto na tabela da Carteira.
-3. Opcional (pode ficar para depois, é só polimento): aviso visual direto na tabela da página Carteira para tokens arriscados.
-4. Itens represados, sem pressa: deploy na Vercel (`docs/DEPLOY.md`), revisar README/documentação para a entrega do hackathon, calibração do HHI (decisão pendente da Tarefa 06), teste real da Phantom, conferir no Solscan os mints de mSOL/JitoSOL/WIF/PYTH/JTO/RAY/ORCA.
+1. Deploy na Vercel (backend + frontend no ar, com as chaves só no painel da Vercel), seguindo e atualizando `docs/DEPLOY.md`. Prioridade: o prazo do hackathon é 15/12.
+2. Depois: README/documentação de entrega e vídeo de demonstração.
+3. Item menor restante, sem prazo: teste real da Phantom (depende de testar com a extensão de verdade).
 
 ## Instruções para continuar
 1. Ler este arquivo; consultar `ARCHITECTURE.md` só se necessário.
