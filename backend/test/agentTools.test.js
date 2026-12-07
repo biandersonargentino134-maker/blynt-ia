@@ -31,6 +31,17 @@ const fakes = {
     alerts: Array.from({ length: 35 }, (_, i) => alert(i)),
     rules: {}, disclaimer: 'd',
   }),
+  getSolanaRadar: async ({ kind, duration }) => ({
+    network: 'solana', duration: kind === 'trending' ? duration : undefined, fetchedAt: 'T',
+    pools: Array.from({ length: 15 }, (_, i) => ({
+      poolAddress: `Pool${i}`, poolName: `TOK${i} / SOL`, poolUrl: `https://x/${i}`, dexName: 'Raydium', createdAt: 'T',
+      baseToken: { mint: `Mint${i}`, name: `Token ${i}`, symbol: `T${i}`, imageUrl: null, coingeckoCoinId: null },
+      quoteToken: { mint: 'So11111111111111111111111111111111111111112', symbol: 'SOL' },
+      priceUsd: 0.001, fdvUsd: 1e5, marketCapUsd: null, liquidityUsd: 1000, volume24hUsd: 5e4, priceChange24hPct: 12,
+      transactions24h: { buys: 10, sells: 5, buyers: 8, sellers: 4 }, liquidityLevel: 'high',
+    })),
+    disclaimer: 'd',
+  }),
   simulateSwap: async (portfolio, { from, to, percent }) => ({
     swap: { from: { key: from, symbol: from, mint: null }, to: { key: to, symbol: to, mint: null, isNew: false }, percent, amountUsd: 1, totalValueUsd: 10 },
     before: { concentration: { key: from, symbol: from, pct: 90 }, hhi: 8100, summary: { level: 'high' }, alerts: Array.from({ length: 32 }, (_, i) => alert(i)) },
@@ -56,9 +67,9 @@ const fakes = {
 };
 const tools = createTools(fakes);
 
-test('declarações têm nome, descrição e parâmetros; 10 ferramentas', () => {
+test('declarações têm nome, descrição e parâmetros; 11 ferramentas', () => {
   const decl = listToolDeclarations(tools);
-  assert.deepEqual(decl.map((d) => d.name), ['get_market_prices', 'get_market_risks', 'get_wallet_portfolio', 'check_token_safety', 'get_token_xray', 'get_wallet_risks', 'simulate_wallet_swap', 'get_price_history', 'get_trending', 'get_category_market']);
+  assert.deepEqual(decl.map((d) => d.name), ['get_market_prices', 'get_market_risks', 'get_wallet_portfolio', 'check_token_safety', 'get_token_xray', 'get_solana_radar', 'get_wallet_risks', 'simulate_wallet_swap', 'get_price_history', 'get_trending', 'get_category_market']);
   for (const d of decl) { assert.ok(d.description.length > 20); assert.equal(d.parameters.type, 'object'); assert.equal(d.execute, undefined); }
   assert.deepEqual(decl[2].parameters.required, ['address']);
   assert.deepEqual(decl[3].parameters.required, ['mint']);
@@ -129,6 +140,27 @@ test('get_token_xray: devolve identidade/segurança/holders/mercado compactos e 
 
 test('get_token_xray: mint inválido retorna INVALID_ARGS', async () => {
   const r = await executeTool('get_token_xray', { mint: 'abc' }, tools);
+  assert.equal(r.ok, false);
+  assert.equal(r.error.code, 'INVALID_ARGS');
+});
+
+test('get_solana_radar: padrão (trending, 24h) limita a 10 pools e informa quantos ficaram de fora', async () => {
+  const r = await executeTool('get_solana_radar', {}, tools);
+  assert.equal(r.ok, true);
+  assert.equal(r.data.duration, '24h');
+  assert.equal(r.data.pools.length, 10);
+  assert.equal(r.data.poolsOmitted, 5);
+  assert.equal(r.data.pools[0].baseToken.symbol, 'T0');
+});
+
+test('get_solana_radar: kind="new" não usa duration', async () => {
+  const r = await executeTool('get_solana_radar', { kind: 'new' }, tools);
+  assert.equal(r.ok, true);
+  assert.equal(r.data.duration, undefined);
+});
+
+test('get_solana_radar: kind inválido retorna INVALID_ARGS', async () => {
+  const r = await executeTool('get_solana_radar', { kind: 'foo' }, tools);
   assert.equal(r.ok, false);
   assert.equal(r.error.code, 'INVALID_ARGS');
 });
@@ -225,7 +257,7 @@ test('erros: ferramenta desconhecida, argumentos inválidos, falha do upstream, 
 
 test('rotas: GET /api/ai/tools e POST com ferramenta desconhecida / argumento inválido', async () => {
   const list = await (await fetch(`${base}/api/ai/tools`)).json();
-  assert.equal(list.tools.length, 10);
+  assert.equal(list.tools.length, 11);
   const nf = await fetch(`${base}/api/ai/tools/xyz`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
   assert.equal(nf.status, 404);
   const bad = await fetch(`${base}/api/ai/tools/get_wallet_risks`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ address: 'abc' }) });

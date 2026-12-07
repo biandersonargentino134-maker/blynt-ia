@@ -37,6 +37,8 @@ export const getMarketRisks = (ids, options) =>
 export const getPortfolio = (address, options) => apiGet(`/api/wallet/${address}/portfolio`, options);
 export const getWalletRisks = (address, options) => apiGet(`/api/wallet/${address}/risks`, options);
 export const getTokenXray = (mint, options) => apiGet(`/api/token/${mint}/xray`, options);
+export const getSolanaRadar = ({ kind = 'trending', duration = '24h' } = {}, options) =>
+  apiGet(`/api/token/radar?kind=${kind}${kind === 'trending' ? `&duration=${duration}` : ''}`, options);
 
 export async function apiPost(path, body, { signal } = {}) {
   let res;

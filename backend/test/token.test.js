@@ -14,6 +14,33 @@ let rpcHandler;
 let infoHandler;
 let dataHandler;
 let holdersHandler;
+let trendingHandler;
+let newPoolsHandler;
+
+const BASE_MINT = 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN';
+const SOL_MINT = 'So11111111111111111111111111111111111111112';
+function poolItem(address) {
+  return {
+    id: `solana_${address}`, type: 'pool',
+    attributes: {
+      address, name: 'TOK / SOL', pool_created_at: '2026-12-01T00:00:00Z',
+      base_token_price_usd: '0.002', fdv_usd: '200000', market_cap_usd: null,
+      price_change_percentage: { h24: '15.5' },
+      transactions: { h24: { buys: 1, sells: 1, buyers: 1, sellers: 1 } },
+      volume_usd: { h24: '75000' }, reserve_in_usd: '50000',
+    },
+    relationships: {
+      base_token: { data: { id: `solana_${BASE_MINT}` } },
+      quote_token: { data: { id: `solana_${SOL_MINT}` } },
+      dex: { data: { id: 'raydium' } },
+    },
+  };
+}
+const poolsIncluded = () => ([
+  { id: `solana_${BASE_MINT}`, type: 'token', attributes: { address: BASE_MINT, name: 'Jupiter', symbol: 'JUP' } },
+  { id: `solana_${SOL_MINT}`, type: 'token', attributes: { address: SOL_MINT, name: 'Wrapped SOL', symbol: 'SOL' } },
+  { id: 'raydium', type: 'dex', attributes: { name: 'Raydium' } },
+]);
 
 const mintAccountInfo = ({ mintAuthority = null, freezeAuthority = null } = {}) => ({
   value: { data: { parsed: { type: 'mint', info: { mintAuthority, freezeAuthority, supply: '1000000000', decimals: 6 } } } },
@@ -46,6 +73,14 @@ globalThis.fetch = async (url, opts) => {
     const out = holdersHandler();
     return new Response(JSON.stringify(out.body ?? {}), { status: out.status ?? 200 });
   }
+  if (u.includes('/onchain/networks/solana/trending_pools')) {
+    const out = trendingHandler();
+    return new Response(JSON.stringify(out.body ?? {}), { status: out.status ?? 200 });
+  }
+  if (u.includes('/onchain/networks/solana/new_pools')) {
+    const out = newPoolsHandler();
+    return new Response(JSON.stringify(out.body ?? {}), { status: out.status ?? 200 });
+  }
   if (u.includes('/onchain/')) {
     const out = dataHandler();
     return new Response(JSON.stringify(out.body ?? {}), { status: out.status ?? 200 });
@@ -60,6 +95,8 @@ beforeEach(() => {
   infoHandler = () => ({ body: { data: { attributes: onchainInfoAttrs() } } });
   dataHandler = () => ({ body: { data: { attributes: onchainDataAttrs() } } });
   holdersHandler = () => ({ body: { data: { attributes: { last_updated_at: 'T', holders: [] } } } });
+  trendingHandler = () => ({ body: { data: [poolItem('Pool1')], included: poolsIncluded() } });
+  newPoolsHandler = () => ({ body: { data: [poolItem('PoolNovo')], included: poolsIncluded() } });
 });
 after(() => { server.close(); globalThis.fetch = realFetch; });
 
@@ -85,4 +122,37 @@ test('GET /api/token/:mint/xray com mint inexistente na blockchain retorna 404',
   const j = await r.json();
   assert.equal(r.status, 404);
   assert.equal(j.code, 'MINT_NOT_FOUND');
+});
+
+test('GET /api/token/radar (padrão: trending, 24h)', async () => {
+  const r = await realFetch(`${base}/api/token/radar`);
+  const j = await r.json();
+  assert.equal(r.status, 200);
+  assert.equal(j.source, 'blynt-solana-radar');
+  assert.equal(j.kind, 'trending');
+  assert.equal(j.duration, '24h');
+  assert.equal(j.pools.length, 1);
+  assert.equal(j.pools[0].baseToken.symbol, 'JUP');
+});
+
+test('GET /api/token/radar?kind=new não traz "duration" no corpo', async () => {
+  const r = await realFetch(`${base}/api/token/radar?kind=new`);
+  const j = await r.json();
+  assert.equal(r.status, 200);
+  assert.equal(j.kind, 'new');
+  assert.equal(j.duration, undefined);
+  assert.equal(j.pools[0].poolAddress, 'PoolNovo');
+});
+
+test('GET /api/token/radar?duration=1h usa a duração pedida', async () => {
+  const r = await realFetch(`${base}/api/token/radar?duration=1h`);
+  const j = await r.json();
+  assert.equal(j.duration, '1h');
+});
+
+test('GET /api/token/radar com duration inválida cai no padrão (24h), sem erro', async () => {
+  const r = await realFetch(`${base}/api/token/radar?duration=lixo`);
+  const j = await r.json();
+  assert.equal(r.status, 200);
+  assert.equal(j.duration, '24h');
 });

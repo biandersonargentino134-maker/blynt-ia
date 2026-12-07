@@ -66,3 +66,19 @@ export function parseCategoryQuery(value) {
   }
   return q;
 }
+
+const ALLOWED_RADAR_KINDS = ['trending', 'new'];
+const ALLOWED_RADAR_DURATIONS = ['5m', '1h', '6h', '24h'];
+
+// kind: "trending" (padrão) ou "new". duration: só usado com "trending".
+export function parseRadarArgs({ kind, duration } = {}) {
+  const k = kind === undefined || kind === null ? 'trending' : String(kind).trim().toLowerCase();
+  if (!ALLOWED_RADAR_KINDS.includes(k)) {
+    throw new ToolArgError(`"kind" deve ser um destes valores: ${ALLOWED_RADAR_KINDS.join(', ')}.`);
+  }
+  const d = duration === undefined || duration === null ? '24h' : String(duration).trim().toLowerCase();
+  if (!ALLOWED_RADAR_DURATIONS.includes(d)) {
+    throw new ToolArgError(`"duration" deve ser um destes valores: ${ALLOWED_RADAR_DURATIONS.join(', ')}.`);
+  }
+  return { kind: k, duration: d };
+}

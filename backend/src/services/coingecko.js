@@ -405,3 +405,87 @@ export async function getOnchainTopHolders(network, address, { holders = 20 } = 
   cache.set(key, { at: Date.now(), value });
   return { ...value, cached: false };
 }
+
+// Extrai o endereço do mint de um id do formato "<network>_<endereço>" usado pela CoinGecko
+// nos relacionamentos (ex.: "solana_EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v").
+function addressFromRelId(id, network) {
+  if (typeof id !== 'string') return null;
+  const prefix = `${network}_`;
+  return id.startsWith(prefix) ? id.slice(prefix.length) : id;
+}
+
+// Normaliza um item de pool (data[]) + o mapa de "included" (tokens/dex) num formato enxuto,
+// comum às duas listas (novas/em alta). Usado só internamente por este arquivo.
+function normalizePool(item, includedById, network) {
+  const a = item.attributes ?? {};
+  const baseId = item.relationships?.base_token?.data?.id;
+  const quoteId = item.relationships?.quote_token?.data?.id;
+  const dexId = item.relationships?.dex?.data?.id;
+  const base = includedById.get(baseId);
+  const quote = includedById.get(quoteId);
+  const dex = includedById.get(dexId);
+  const vol = a.volume_usd ?? {};
+  const chg = a.price_change_percentage ?? {};
+  const tx24h = a.transactions?.h24 ?? {};
+
+  return {
+    poolAddress: a.address ?? null,
+    poolName: a.name ?? null,
+    poolUrl: a.address ? `https://www.geckoterminal.com/${network}/pools/${a.address}` : null,
+    dexName: dex?.attributes?.name ?? null,
+    createdAt: a.pool_created_at ?? null,
+    baseToken: base ? {
+      mint: addressFromRelId(baseId, network),
+      name: base.attributes?.name ?? null,
+      symbol: base.attributes?.symbol ?? null,
+      imageUrl: base.attributes?.image_url ?? null,
+      coingeckoCoinId: base.attributes?.coingecko_coin_id ?? null,
+    } : { mint: addressFromRelId(baseId, network), name: null, symbol: null, imageUrl: null, coingeckoCoinId: null },
+    quoteToken: quote ? { mint: addressFromRelId(quoteId, network), symbol: quote.attributes?.symbol ?? null } : null,
+    priceUsd: num(Number(a.base_token_price_usd)),
+    fdvUsd: num(Number(a.fdv_usd)),
+    marketCapUsd: num(Number(a.market_cap_usd)),
+    liquidityUsd: num(Number(a.reserve_in_usd)),
+    volume24hUsd: num(Number(vol.h24)),
+    priceChange24hPct: num(Number(chg.h24)),
+    transactions24h: { buys: tx24h.buys ?? null, sells: tx24h.sells ?? null, buyers: tx24h.buyers ?? null, sellers: tx24h.sellers ?? null },
+  };
+}
+
+function toIncludedMap(included) {
+  const map = new Map();
+  for (const item of included ?? []) map.set(item.id, item);
+  return map;
+}
+
+// Pools em alta na rede (ranqueadas pela própria CoinGecko/GeckoTerminal: atividade + engajamento).
+// Disponível no plano gratuito (Demo).
+export async function getOnchainTrendingPools(network, { duration = '24h' } = {}) {
+  const key = `onchain-trending-pools:${network}:${duration}`;
+  const cached = cache.get(key);
+  if (cached && Date.now() - cached.at < CACHE_TTL_MS) return { ...cached.value, cached: true };
+
+  const data = await request(`/onchain/networks/${network}/trending_pools`, { include: 'base_token,quote_token,dex', duration });
+  if (!Array.isArray(data?.data)) throw new CoinGeckoError('Resposta inesperada da CoinGecko (onchain/trending_pools).', { code: 'BAD_RESPONSE' });
+
+  const includedById = toIncludedMap(data.included);
+  const value = { pools: data.data.map((item) => normalizePool(item, includedById, network)), fetchedAt: new Date().toISOString() };
+  cache.set(key, { at: Date.now(), value });
+  return { ...value, cached: false };
+}
+
+// Pools criadas recentemente na rede (últimas ~48h, segundo a documentação da CoinGecko).
+// Disponível no plano gratuito (Demo).
+export async function getOnchainNewPools(network, { page = 1 } = {}) {
+  const key = `onchain-new-pools:${network}:${page}`;
+  const cached = cache.get(key);
+  if (cached && Date.now() - cached.at < CACHE_TTL_MS) return { ...cached.value, cached: true };
+
+  const data = await request(`/onchain/networks/${network}/new_pools`, { include: 'base_token,quote_token,dex', page: String(page) });
+  if (!Array.isArray(data?.data)) throw new CoinGeckoError('Resposta inesperada da CoinGecko (onchain/new_pools).', { code: 'BAD_RESPONSE' });
+
+  const includedById = toIncludedMap(data.included);
+  const value = { pools: data.data.map((item) => normalizePool(item, includedById, network)), fetchedAt: new Date().toISOString() };
+  cache.set(key, { at: Date.now(), value });
+  return { ...value, cached: false };
+}

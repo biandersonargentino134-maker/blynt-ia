@@ -1,4 +1,4 @@
-import { LayoutDashboard, Wallet, ShieldAlert, Bot, Bell, ScanSearch } from 'lucide-react';
+import { LayoutDashboard, Wallet, ShieldAlert, Bot, Bell, ScanSearch, Radar } from 'lucide-react';
 
 export const navItems = [
   { path: '/', label: 'Mercado', module: 'Módulo 01', icon: LayoutDashboard,
@@ -9,6 +9,8 @@ export const navItems = [
     description: 'Detecção de quedas, volatilidade e concentração, com critério e período explicados.' },
   { path: '/token', label: 'Raio-X', module: 'Módulo 06', icon: ScanSearch,
     description: 'Análise de qualquer token da Solana: autoridades, holders, liquidez e sinais da CoinGecko.' },
+  { path: '/radar', label: 'Radar', module: 'Módulo 07', icon: Radar,
+    description: 'Pools em alta ou recém-criadas na Solana, via GeckoTerminal/CoinGecko.' },
   { path: '/agent', label: 'Agente', module: 'Módulo 04', icon: Bot,
     description: 'Converse com o agente de IA, que consulta dados reais por meio de ferramentas.' },
   { path: '/alerts', label: 'Alertas', module: 'Módulo 05', icon: Bell,

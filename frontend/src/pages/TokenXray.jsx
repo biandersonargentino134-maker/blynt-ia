@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { ExternalLink } from 'lucide-react';
 import { useAsync } from '../hooks/useAsync.js';
 import { getTokenXray } from '../services/api.js';
@@ -6,8 +7,8 @@ import { PageHeader, Card, Loading, ErrorBox, Notice, BUTTON_PRIMARY, CopyButton
 import AlertCard from '../components/AlertCard.jsx';
 import { formatUsd, formatCompactUsd, formatPct, formatAmount, shortAddress, looksLikeSolanaAddress } from '../utils/format.js';
 
-function MintForm({ onSubmit, loading }) {
-  const [input, setInput] = useState('');
+function MintForm({ onSubmit, loading, initialValue }) {
+  const [input, setInput] = useState(initialValue ?? '');
   const [error, setError] = useState('');
 
   function submit(e) {
@@ -77,8 +78,16 @@ function HolderRow({ h }) {
 }
 
 export default function TokenXray() {
-  const [mint, setMint] = useState('');
+  const [searchParams] = useSearchParams();
+  const fromUrl = searchParams.get('mint') ?? '';
+  const [mint, setMint] = useState(looksLikeSolanaAddress(fromUrl) ? fromUrl : '');
   const { data, error, loading, reload } = useAsync(mint ? (signal) => getTokenXray(mint, { signal }) : null, [mint]);
+
+  // Se o link mudar o mint (ex.: vindo do Radar), analisa o novo token automaticamente.
+  useEffect(() => {
+    if (looksLikeSolanaAddress(fromUrl) && fromUrl !== mint) setMint(fromUrl);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fromUrl]);
 
   function onSubmit(value) {
     if (value === mint) reload();
@@ -98,7 +107,7 @@ export default function TokenXray() {
         title="Raio-X de token"
         description="Cole o endereço de qualquer token da Solana para ver autoridades de emissão/congelamento, concentração de holders, liquidez e sinais da CoinGecko — tudo num só lugar, antes de negociar."
       />
-      <MintForm onSubmit={onSubmit} loading={loading} />
+      <MintForm key={mint} onSubmit={onSubmit} loading={loading} initialValue={mint} />
 
       {!mint && <Notice tone="info">Cole o endereço de um mint acima para começar.</Notice>}
       {mint && loading && !data && <Loading label="Lendo a blockchain e consultando a CoinGecko…" />}

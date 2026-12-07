@@ -3,11 +3,13 @@ import { getPortfolio } from '../portfolio.js';
 import { getMarketRisks, getWalletRisks } from '../risk.js';
 import { getTokenMintInfo, isMintRisky, SolanaError } from '../solana.js';
 import { getTokenXray } from '../tokenXray.js';
+import { getSolanaRadar } from '../radar.js';
 import { simulateSwap, SimulationError } from '../simulate.js';
-import { parseAssetIds, parseAddress, parseMint, parseAssetId, parseDays, parseCategoryQuery, ToolArgError } from './validation.js';
+import { parseAssetIds, parseAddress, parseMint, parseAssetId, parseDays, parseCategoryQuery, parseRadarArgs, ToolArgError } from './validation.js';
 
 const MAX_POSITIONS = 10;
 const MAX_ALERTS = 30;
+const MAX_POOLS = 10;
 
 const IDS_PARAM = {
   type: 'array',
@@ -41,7 +43,7 @@ function compactRisks(risks) {
 // Cada ferramenta: declaração neutra (nome, descrição, parâmetros) + execução com argumentos validados.
 // `deps` permite trocar os serviços nos testes.
 export function createTools(deps = {}) {
-  const svc = { getMarkets, getPortfolio, getMarketRisks, getWalletRisks, getTokenMintInfo, getTokenXray, simulateSwap, getMarketChart, getTrending, getCategoryMarket, ...deps };
+  const svc = { getMarkets, getPortfolio, getMarketRisks, getWalletRisks, getTokenMintInfo, getTokenXray, getSolanaRadar, simulateSwap, getMarketChart, getTrending, getCategoryMarket, ...deps };
   return [
     {
       name: 'get_market_prices',
@@ -114,6 +116,27 @@ export function createTools(deps = {}) {
           holders: { ...x.holders, list: x.holders.list.slice(0, 5) },
           market: x.market, dataAvailability: x.dataAvailability,
           summary: x.summary, alerts: compactAlerts(x.alerts), disclaimer: x.disclaimer,
+        };
+      },
+    },
+    {
+      name: 'get_solana_radar',
+      description: 'Lista pools de liquidez em alta ou recém-criadas na rede Solana (dados do GeckoTerminal/CoinGecko), para descobrir o que está sendo negociado agora, sem precisar informar um mint específico. "trending" ranqueia por atividade/engajamento recente; "new" lista pools criadas nas últimas ~48h. Útil como ponto de partida antes de usar o raio-X num token específico.',
+      parameters: {
+        type: 'object',
+        properties: {
+          kind: { type: 'string', enum: ['trending', 'new'], description: 'Tipo de lista: "trending" (padrão, em alta) ou "new" (recém-criadas).' },
+          duration: { type: 'string', enum: ['5m', '1h', '6h', '24h'], description: 'Só usado com kind="trending": janela de tempo do ranking (padrão "24h").' },
+        },
+      },
+      async execute(args) {
+        const { kind, duration } = parseRadarArgs(args);
+        const r = await svc.getSolanaRadar({ kind, duration });
+        return {
+          network: r.network, duration: r.duration, fetchedAt: r.fetchedAt,
+          pools: r.pools.slice(0, MAX_POOLS),
+          poolsOmitted: Math.max(0, r.pools.length - MAX_POOLS),
+          disclaimer: r.disclaimer,
         };
       },
     },
