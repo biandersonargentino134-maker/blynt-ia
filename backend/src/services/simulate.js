@@ -1,5 +1,7 @@
 import { groupPositions, evaluateWalletRisks } from './risk.js';
-import { getMarkets } from './coingecko.js';
+import { getMarkets, getSolanaTokenPrices } from './coingecko.js';
+import { getTokenMintInfo } from './solana.js';
+import { getJupiterQuote, JupiterError, SOL_MINT as JUPITER_SOL_MINT } from './jupiter.js';
 
 export class SimulationError extends Error {
   constructor(message, { status = 400, code = 'SIMULATION_ERROR' } = {}) {
@@ -7,6 +9,63 @@ export class SimulationError extends Error {
     this.name = 'SimulationError';
     this.status = status;
     this.code = code;
+  }
+}
+
+// Mint resolvido do grupo: SOL (wrapped) para o grupo "SOL" nativo, ou o mint do token.
+function resolveMint(group) {
+  return group.key === 'SOL' ? JUPITER_SOL_MINT : group.mint;
+}
+
+// Preço USD "fresco" de um mint, só pra converter o valor simulado (em USD) em quantidade de
+// tokens — a cotação real da Jupiter trabalha em unidades do token, não em dólares.
+async function freshPriceUsd(mint, svc) {
+  if (mint === JUPITER_SOL_MINT) {
+    const { assets } = await svc.getMarkets(['solana']);
+    return assets[0]?.priceUsd ?? null;
+  }
+  const prices = await svc.getSolanaTokenPrices([mint]);
+  return prices.get(mint)?.priceUsd ?? null;
+}
+
+function mintDecimals(mint, svc) {
+  return mint === JUPITER_SOL_MINT ? Promise.resolve(9) : svc.getTokenMintInfo(mint).then((i) => i.decimals);
+}
+
+// Tenta buscar uma cotação real da Jupiter (preço de mercado agregando DEXes) pro mesmo swap
+// simulado. É só um complemento informativo: nunca falha a simulação, nunca assina ou envia nada.
+// Precisa que os dois lados tenham mint resolvível (ambos na carteira, ou um deles SOL).
+async function tryRealQuote({ fromGroup, toGroup, amountUsd }, svc) {
+  const inputMint = resolveMint(fromGroup);
+  const outputMint = resolveMint(toGroup);
+  if (!inputMint) return { available: false, reason: 'NO_MINT_FOR_FROM' };
+  if (!outputMint) return { available: false, reason: 'NO_MINT_FOR_TO' };
+  if (inputMint === outputMint) return { available: false, reason: 'SAME_MINT' };
+  if (amountUsd <= 0) return { available: false, reason: 'ZERO_AMOUNT' };
+
+  const [inDecimalsRes, outDecimalsRes, priceRes] = await Promise.allSettled([
+    mintDecimals(inputMint, svc),
+    mintDecimals(outputMint, svc),
+    freshPriceUsd(inputMint, svc),
+  ]);
+  const inDecimals = inDecimalsRes.status === 'fulfilled' ? inDecimalsRes.value : null;
+  const outDecimals = outDecimalsRes.status === 'fulfilled' ? outDecimalsRes.value : null;
+  const priceUsd = priceRes.status === 'fulfilled' ? priceRes.value : null;
+  if (!Number.isInteger(inDecimals)) return { available: false, reason: 'DECIMALS_UNAVAILABLE' };
+  if (!(typeof priceUsd === 'number' && priceUsd > 0)) return { available: false, reason: 'PRICE_UNAVAILABLE' };
+
+  const tokenAmount = amountUsd / priceUsd;
+  const rawAmount = Math.round(tokenAmount * 10 ** inDecimals);
+  if (!(rawAmount > 0)) return { available: false, reason: 'ZERO_AMOUNT' };
+
+  try {
+    const quote = await svc.getJupiterQuote({ inputMint, outputMint, amount: rawAmount });
+    const inAmountTokens = Number(quote.inAmount) / 10 ** inDecimals;
+    const outAmountTokens = Number.isInteger(outDecimals) ? Number(quote.outAmount) / 10 ** outDecimals : null;
+    return { available: true, quote: { ...quote, inAmountTokens, outAmountTokens } };
+  } catch (err) {
+    if (err instanceof JupiterError) return { available: false, reason: err.code };
+    return { available: false, reason: 'UPSTREAM_ERROR' };
   }
 }
 
@@ -61,8 +120,8 @@ function topConcentration(groups) {
 // `from`/`to`: 'SOL' ou o mint de um token já presente na carteira. `to` também pode ser um ID
 // da CoinGecko (ex.: "usd-coin") para simular entrar num ativo que a carteira ainda não tem —
 // nesse caso buscamos os dados de mercado dele para a comparação de risco ficar completa.
-export async function simulateSwap(portfolio, { from, to, percent }, deps = {}) {
-  const svc = { getMarkets, ...deps };
+export async function simulateSwap(portfolio, { from, to, percent, realQuote = false }, deps = {}) {
+  const svc = { getMarkets, getSolanaTokenPrices, getTokenMintInfo, getJupiterQuote, ...deps };
 
   if (typeof from !== 'string' || !from.trim()) {
     throw new SimulationError('"from" é obrigatório (use "SOL" ou o endereço de um mint da carteira).', { code: 'INVALID_FROM' });
@@ -115,6 +174,16 @@ export async function simulateSwap(portfolio, { from, to, percent }, deps = {}) 
   const afterRisk = evaluateWalletRisks(groupsToPortfolioLike(afterGroups));
   const totalValueUsd = round(beforeGroups.reduce((a, g) => a + g.valueUsd, 0));
 
+  // Cotação real (opcional, via Jupiter): nunca derruba a simulação se falhar.
+  let realQuoteResult = null;
+  if (realQuote) {
+    try {
+      realQuoteResult = await tryRealQuote({ fromGroup, toGroup, amountUsd }, svc);
+    } catch {
+      realQuoteResult = { available: false, reason: 'UPSTREAM_ERROR' };
+    }
+  }
+
   return {
     swap: {
       from: { key: fromGroup.key, symbol: fromGroup.symbol, mint: fromGroup.mint },
@@ -123,6 +192,7 @@ export async function simulateSwap(portfolio, { from, to, percent }, deps = {}) 
     },
     before: { concentration: topConcentration(beforeGroups), hhi: hhiOf(beforeGroups), summary: beforeRisk.summary, alerts: beforeRisk.alerts },
     after: { concentration: topConcentration(afterGroups), hhi: hhiOf(afterGroups), summary: afterRisk.summary, alerts: afterRisk.alerts },
-    disclaimer: 'Simulação hipotética, sem nenhuma transação real. Não considera taxas, impostos, slippage nem mudança de preço durante a troca; usa os dados de mercado mais recentes disponíveis. Não é recomendação financeira.',
+    realQuote: realQuoteResult,
+    disclaimer: 'Simulação hipotética, sem nenhuma transação real. Não considera taxas, impostos, slippage nem mudança de preço durante a troca; usa os dados de mercado mais recentes disponíveis (ou, quando pedida, uma cotação real da Jupiter agregando DEXes — que também não é uma transação, só um preço de referência do momento). Não é recomendação financeira.',
   };
 }

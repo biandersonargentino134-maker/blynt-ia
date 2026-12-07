@@ -37,6 +37,54 @@ function ConcentrationRow({ data }) {
   );
 }
 
+const REAL_QUOTE_REASONS = {
+  NO_MINT_FOR_FROM: 'Não foi possível identificar o token de origem on-chain.',
+  NO_MINT_FOR_TO: 'O ativo de destino não tem um mint Solana conhecido (só existe como ID da CoinGecko), então não dá pra cotar na Jupiter.',
+  SAME_MINT: 'Origem e destino são o mesmo token on-chain.',
+  ZERO_AMOUNT: 'O valor a trocar ficou zerado.',
+  DECIMALS_UNAVAILABLE: 'Não foi possível ler as casas decimais do token na blockchain agora.',
+  PRICE_UNAVAILABLE: 'Não foi possível obter um preço atual para calcular a quantidade de tokens.',
+  TIMEOUT: 'A Jupiter demorou demais para responder.',
+  NETWORK: 'Não foi possível conectar à Jupiter agora.',
+  RATE_LIMITED: 'Limite de requisições da Jupiter atingido. Tente de novo em instantes.',
+  NO_ROUTE: 'Não há rota de swap entre esses dois ativos na Jupiter agora (pode ser falta de liquidez).',
+  UPSTREAM_STATUS: 'A Jupiter respondeu com erro.',
+  BAD_RESPONSE: 'Resposta inesperada da Jupiter.',
+  UPSTREAM_ERROR: 'Erro inesperado ao consultar a Jupiter.',
+};
+
+function tokenAmountFmt(n) {
+  if (typeof n !== 'number' || !Number.isFinite(n)) return '—';
+  return n.toLocaleString('pt-BR', { maximumFractionDigits: 6 });
+}
+
+function RealQuoteBlock({ realQuote, fromSymbol, toSymbol }) {
+  if (!realQuote) return null;
+  if (!realQuote.available) {
+    return (
+      <div className="mt-4 rounded-xl border border-line bg-surface-2 p-4 text-sm text-muted">
+        <span className="font-medium text-fg">Cotação real (Jupiter): </span>
+        {REAL_QUOTE_REASONS[realQuote.reason] ?? 'Indisponível agora.'}
+      </div>
+    );
+  }
+  const q = realQuote.quote;
+  return (
+    <div className="mt-4 rounded-xl border border-brand/40 bg-brand/5 p-4">
+      <h3 className="text-sm font-semibold">Cotação real agora (Jupiter)</h3>
+      <p className="mt-1 text-sm">
+        {tokenAmountFmt(q.inAmountTokens)} {fromSymbol} → <span className="font-medium">{tokenAmountFmt(q.outAmountTokens)} {toSymbol}</span>
+      </p>
+      <dl className="mt-2 grid grid-cols-2 gap-2 text-xs text-muted sm:grid-cols-3">
+        <div><dt>Impacto no preço</dt><dd className="text-fg">{q.priceImpactPct !== null ? formatPct(q.priceImpactPct * 100, 2) : '—'}</dd></div>
+        <div><dt>Slippage máx.</dt><dd className="text-fg">{(q.slippageBps / 100).toFixed(2)}%</dd></div>
+        <div><dt>Rota</dt><dd className="text-fg">{q.route?.length ? q.route.map((s) => s.dex).filter(Boolean).join(' + ') : '—'}</dd></div>
+      </dl>
+      <p className="mt-2 text-xs text-muted">Preço de referência agregando DEXes da Solana no momento da consulta. Não é uma transação nem uma garantia de execução.</p>
+    </div>
+  );
+}
+
 function AlertsMini({ alerts }) {
   if (alerts.length === 0) return <p className="mt-4 text-sm text-muted">Nenhum alerta pelos critérios atuais.</p>;
   return (
@@ -61,6 +109,7 @@ export default function SimulatorCard({ address, positions }) {
   const [toWalletKey, setToWalletKey] = useState('');
   const [toCustomId, setToCustomId] = useState('usd-coin');
   const [percent, setPercent] = useState(30);
+  const [realQuote, setRealQuote] = useState(false);
   const [state, setState] = useState({ loading: false, error: null, data: null });
 
   const toWalletOptions = sorted.filter((p) => assetKey(p) !== fromKey);
@@ -71,7 +120,7 @@ export default function SimulatorCard({ address, positions }) {
     if (!fromKey || !to) return;
     setState({ loading: true, error: null, data: null });
     try {
-      const data = await simulateSwap(address, { from: fromKey, to, percent });
+      const data = await simulateSwap(address, { from: fromKey, to, percent, realQuote });
       setState({ loading: false, error: null, data });
     } catch (err) {
       setState({ loading: false, error: err instanceof ApiError ? err : new ApiError('Falha inesperada ao simular.'), data: null });
@@ -161,6 +210,11 @@ export default function SimulatorCard({ address, positions }) {
         </div>
       </form>
 
+      <label className="mt-3 flex items-center gap-2 text-xs text-muted">
+        <input type="checkbox" checked={realQuote} onChange={(e) => setRealQuote(e.target.checked)} className="accent-brand" />
+        Também buscar a cotação real desse swap agora (via Jupiter, agregando DEXes da Solana)
+      </label>
+
       {fromKey === to && <p className="mt-2 text-sm text-warn">O ativo de origem e o de destino não podem ser o mesmo.</p>}
       {state.error && <div className="mt-4"><Notice>{state.error.message}</Notice></div>}
 
@@ -172,6 +226,8 @@ export default function SimulatorCard({ address, positions }) {
             <span className="font-medium">{state.data.swap.to.symbol}</span>
             {state.data.swap.to.isNew && <span className="text-xs text-muted"> (ativo novo na carteira)</span>}
           </p>
+
+          <RealQuoteBlock realQuote={state.data.realQuote} fromSymbol={state.data.swap.from.symbol} toSymbol={state.data.swap.to.symbol} />
 
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
             <div className="rounded-xl border border-line p-4">

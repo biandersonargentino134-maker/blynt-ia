@@ -1,13 +1,13 @@
 # Blynt IA — Progresso Atual
 
-**Atualizado em:** 2026-12-07
+**Atualizado em:** 2026-12-07 (simulador de swap com cotação real da Jupiter — concluída e validada)
 
 ## Fase atual
 Dia 11 — Funcionalidades extras pós-MVP, para reforçar a submissão do hackathon. Tarefas 01 a 09 e Partes 1 a 4 da IA concluídas; os 5 módulos estão implementados e testados.
 
 Plano de funcionalidades extras (uma por vez, commits separados): 1) Verificador de segurança de tokens (Solana) — **CONCLUÍDA**, ver seção própria abaixo; 2) Simulador "e se" de carteira — **CONCLUÍDA**, ver seção própria abaixo; 3) Mais dados da CoinGecko no agente (histórico, trending, categorias) — **CONCLUÍDA**; 4) Alertas explicados pela IA — **CONCLUÍDA**.
 
-Depois do visual novo e dos itens menores (07/12/2026), o usuário pediu para aproveitar melhor a API da CoinGecko e a Solana/Phantom, não só analytics com agente de IA. 5 ideias propostas e aprovadas pelo usuário ("vamos fazer tudo isso"), nesta ordem: **1) Raio-X de token — CONCLUÍDA**; **2) Solana Radar — CONCLUÍDA** (ver seções próprias); 3) Simulador de swap com cotação real da Jupiter (melhoria do simulador existente) — próxima; 4) Atividade recente da carteira; 5) Assinatura real via Phantom (relaxaria a regra atual de só leitura — decisão adiada, provavelmente pós-hackathon).
+Depois do visual novo e dos itens menores (07/12/2026), o usuário pediu para aproveitar melhor a API da CoinGecko e a Solana/Phantom, não só analytics com agente de IA. 5 ideias propostas e aprovadas pelo usuário ("vamos fazer tudo isso"), nesta ordem: **1) Raio-X de token — CONCLUÍDA**; **2) Solana Radar — CONCLUÍDA** (ver seções próprias); **3) Simulador de swap com cotação real da Jupiter — CONCLUÍDA** (ver seção própria); 4) Atividade recente da carteira — próxima; 5) Assinatura real via Phantom (relaxaria a regra atual de só leitura — decisão adiada, provavelmente pós-hackathon).
 
 ## Funcionalidades implementadas
 - Frontend (Tarefa 07):
@@ -400,12 +400,22 @@ O quê: 2ª das 5 novas funcionalidades aprovadas. Lista pools de liquidez em al
 - Testes: `test/radar.test.js` (serviço: normalização, ambos os tipos, selo de liquidez, falha propaga erro), `test/token.test.js` (rota, incluindo parâmetros inválidos caindo no padrão), `test/agentTools.test.js` (ferramenta do agente). Suíte completa do backend: **152/152**. Frontend: build e 16/16 ok.
 - Teste real do usuário: confirmado funcionando na interface (abas "Em alta"/"Novas", seletor de janela de tempo e o link pro Raio-X), sem detalhes de problema relatados.
 
+## Simulador de swap com cotação real da Jupiter — CONCLUÍDA, validada pelo usuário com dados reais em 07/12/2026
+O quê: 3ª das 5 novas funcionalidades aprovadas. Melhoria do simulador "e se" já existente (hipotético, baseado só em valor USD): quando pedido explicitamente (`realQuote: true`), busca também o preço real de mercado desse swap agregando DEXes da Solana via Jupiter — opcional e sempre além da simulação hipotética, nunca no lugar dela.
+- `services/jupiter.js` (novo): `getJupiterQuote({inputMint, outputMint, amount, slippageBps})`, usando por padrão `https://lite-api.jup.ag/swap/v1/quote` (gratuito, sem chave — a documentação de uma variante mais nova e autenticada, `api.jup.ag`, pede chave via `x-api-key`, mas a URL base é configurável por `JUPITER_BASE_URL`/`JUPITER_API_KEY` caso o usuário queira trocar depois). Cache curto (10s) só pra evitar chamada duplicada na mesma consulta; timeout de 8s; erros mapeados (`RATE_LIMITED`, `NO_ROUTE`, `TIMEOUT`, `NETWORK`, etc.).
+- `services/simulate.js`: `simulateSwap` ganhou o parâmetro opcional `realQuote` (padrão `false`, então o comportamento e os testes existentes não mudam). Quando `true`, tenta resolver o mint dos dois lados (ativo já na carteira, ou "SOL"); se os dois forem resolvíveis, busca decimais (RPC) e um preço fresco (CoinGecko) pra converter o valor em USD simulado numa quantidade real de tokens, e consulta a Jupiter com esse valor. Nunca derruba a simulação: qualquer falha (sem rota, sem mint pro destino — comum quando o destino é um ativo novo só por ID da CoinGecko —, decimais/preço indisponíveis, erro da Jupiter) vira `{available: false, reason}` em vez de erro.
+- Rota `POST /api/wallet/:address/simulate-swap` aceita `realQuote` (boolean) no corpo; ferramenta do agente `simulate_wallet_swap` também ganhou o parâmetro `realQuote` (o agente pode escolher usar quando o usuário perguntar "quanto eu realmente receberia agora?").
+- `.env.example`: `JUPITER_BASE_URL` e `JUPITER_API_KEY` (opcionais, vazios por padrão).
+- Testes automatizados: `test/jupiter.test.js` (serviço isolado: sucesso, cache, header de API key, 429/404/500/rede/resposta inesperada), `test/simulate.test.js` (+4 testes: cotação com sucesso e amount raw correto, omitida por padrão, destino sem mint, falha da Jupiter não derruba a simulação), `test/agentTools.test.js` (+1, repasse do parâmetro), `test/portfolio.test.js` (+2, rota HTTP com e sem `realQuote`). Suíte completa do backend: **167/167**.
+- Frontend: `SimulatorCard.jsx` ganhou uma checkbox "Também buscar a cotação real desse swap agora" e, quando disponível, um bloco mostrando quantidade de entrada/saída em tokens (não em unidades mínimas), impacto no preço, slippage máximo e a rota (quais DEXes); quando indisponível, mostra o motivo em português simples. `services/api.js` repassa `realQuote`. Build (`npm run build`) ok.
+- Teste real do usuário: `npm test` confirmado 167/167 na máquina dele; na interface, confirmou que o aviso "destino sem mint" aparece corretamente ao trocar por um ativo novo (só ID da CoinGecko, ex. JUP), e depois confirmou o bloco de cotação real funcionando ao trocar por um ativo já existente na carteira.
+
 ## Última tarefa concluída
-Solana Radar (2ª das 5 novas funcionalidades aprovadas): backend (2 endpoints on-chain novos, 152/152 testes) e frontend (página `/radar`, com link direto pro Raio-X) completos e validados pelo usuário com dados reais em 07/12/2026.
+Simulador de swap com cotação real da Jupiter (3ª das 5 novas funcionalidades aprovadas): backend (`services/jupiter.js`, parâmetro opcional `realQuote` em `simulateSwap`, 167/167 testes) e frontend (checkbox + bloco de cotação real em `SimulatorCard.jsx`) completos e validados pelo usuário com dados reais em 07/12/2026.
 
 ## Próxima tarefa exata
-1. Seguir para a 3ª ideia aprovada: simulador de swap com cotação real da Jupiter (melhoria do simulador hipotético já existente).
-2. Depois, seguir as outras 4 ideias aprovadas, na ordem: Solana Radar → simulador com cotação real da Jupiter → atividade recente da carteira → (decisão adiada) assinatura real via Phantom.
+1. Seguir para a 4ª ideia aprovada: atividade recente da carteira.
+2. Depois: 5ª ideia (decisão adiada) — assinatura real via Phantom.
 3. Deploy na Vercel (backend + frontend no ar, com as chaves só no painel da Vercel), seguindo e atualizando `docs/DEPLOY.md`. Prioridade: o prazo do hackathon é 15/12.
 4. Depois: README/documentação de entrega e vídeo de demonstração.
 5. Item menor restante, sem prazo: teste real da Phantom (depende de testar com a extensão de verdade).

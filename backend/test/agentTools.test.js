@@ -194,6 +194,28 @@ test('simulate_wallet_swap: endereço inválido retorna INVALID_ARGS sem chamar 
   assert.equal(r.error.code, 'INVALID_ARGS');
 });
 
+test('simulate_wallet_swap: repassa realQuote (boolean) e devolve o resultado da cotação real', async () => {
+  let receivedOpts = null;
+  const withRealQuote = createTools({
+    ...fakes,
+    simulateSwap: async (portfolio, opts) => {
+      receivedOpts = opts;
+      return {
+        swap: { from: { key: 'SOL', symbol: 'SOL', mint: null }, to: { key: 'usd-coin', symbol: 'USDC', mint: null, isNew: false }, percent: 30, amountUsd: 1, totalValueUsd: 10 },
+        before: { concentration: { key: 'SOL', symbol: 'SOL', pct: 90 }, hhi: 8100, summary: { level: 'high' }, alerts: [] },
+        after: { concentration: { key: 'SOL', symbol: 'SOL', pct: 70 }, hhi: 5000, summary: { level: 'medium' }, alerts: [] },
+        realQuote: { available: true, quote: { outAmount: '999' } },
+        disclaimer: 'd',
+      };
+    },
+  });
+  const r = await executeTool('simulate_wallet_swap', { address: ADDR, from: 'SOL', to: 'usd-coin', percent: 30, realQuote: true }, withRealQuote);
+  assert.equal(receivedOpts.realQuote, true);
+  assert.equal(r.ok, true);
+  assert.equal(r.data.realQuote.available, true);
+  assert.equal(r.data.realQuote.quote.outAmount, '999');
+});
+
 test('simulate_wallet_swap: erro de simulação (ex.: ativo não encontrado) vira código próprio', async () => {
   const bad = createTools({ ...fakes, simulateSwap: async () => { throw new SimulationError('não achei', { code: 'FROM_NOT_FOUND' }); } });
   const r = await executeTool('simulate_wallet_swap', { address: ADDR, from: 'SOL', to: 'usd-coin', percent: 30 }, bad);

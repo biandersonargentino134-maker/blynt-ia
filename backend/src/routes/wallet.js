@@ -42,9 +42,9 @@ router.post('/:address/simulate-swap', async (req, res) => {
   if (!isValidAddress(address)) {
     return res.status(400).json({ error: 'Endereço Solana inválido.' });
   }
-  const { from, to, percent } = req.body ?? {};
+  const { from, to, percent, realQuote } = req.body ?? {};
   const portfolio = await getPortfolio(address);
-  const result = await simulateSwap(portfolio, { from, to, percent });
+  const result = await simulateSwap(portfolio, { from, to, percent, realQuote: realQuote === true });
   res.json({ source: 'blynt-simulate', address, ...result });
 });
 

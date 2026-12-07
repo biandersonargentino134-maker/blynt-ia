@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import app from '../src/app.js';
 import { clearCache as clearCg } from '../src/services/coingecko.js';
 import { clearCache as clearSol } from '../src/services/solana.js';
+import { clearCache as clearJup } from '../src/services/jupiter.js';
 import { buildPortfolio, isNftLike, selectTokensToPrice } from '../src/services/portfolio.js';
 
 const USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
@@ -94,6 +95,9 @@ globalThis.fetch = async (url, opts) => {
   if (u.startsWith('https://rpc.teste.local')) {
     const body = JSON.parse(opts.body);
     if (body.method === 'getBalance') return new Response(JSON.stringify({ result: { value: 2_000_000_000 } }));
+    if (body.method === 'getAccountInfo') {
+      return new Response(JSON.stringify({ result: { value: { data: { parsed: { type: 'mint', info: { mintAuthority: null, freezeAuthority: null, supply: '1', decimals: 6 } } } } } }));
+    }
     if (body.params[1].programId.startsWith('Tokenkeg')) {
       return new Response(JSON.stringify({ result: { value: [
         tokenAcc(USDC, '100000000', 6),   // 100 USDC
@@ -110,6 +114,9 @@ globalThis.fetch = async (url, opts) => {
     if (throws) throw throws;
     return new Response(JSON.stringify(body), { status });
   }
+  if (u.includes('jup.ag/swap/v1/quote')) {
+    return jupiterHandler(u);
+  }
   return realFetch(url, opts);
 };
 
@@ -124,7 +131,9 @@ const okCg = (u) => {
   } };
 };
 
-beforeEach(() => { clearCg(); clearSol(); cgUrls.length = 0; cgHandler = okCg; });
+let jupiterHandler = () => new Response(JSON.stringify({ error: 'não configurado neste teste' }), { status: 404 });
+
+beforeEach(() => { clearCg(); clearSol(); clearJup(); cgUrls.length = 0; cgHandler = okCg; jupiterHandler = () => new Response(JSON.stringify({ error: 'não configurado' }), { status: 404 }); });
 after(() => server.close());
 
 test('rota /portfolio: valor, ranking, sem preço, NFT ignorado e chave com caixa diferente', async () => {
@@ -194,6 +203,33 @@ test('rota /simulate-swap: troca para um ativo já na carteira (MintX)', async (
   assert.equal(j.swap.to.isNew, false);
   assert.equal(j.swap.amountUsd, 100); // 50% de 200 (2 SOL * 100)
   assert.ok(j.after.concentration.pct < j.before.concentration.pct);
+});
+
+test('rota /simulate-swap: com realQuote=true, busca cotação real na Jupiter', async () => {
+  jupiterHandler = (u) => {
+    const parsed = new URL(u);
+    return new Response(JSON.stringify({
+      inputMint: parsed.searchParams.get('inputMint'), outputMint: parsed.searchParams.get('outputMint'),
+      inAmount: parsed.searchParams.get('amount'), outAmount: '199000000', otherAmountThreshold: '198000000',
+      priceImpactPct: '0.001', slippageBps: 50, routePlan: [{ swapInfo: { label: 'Raydium' }, percent: 100 }], contextSlot: 42,
+    }));
+  };
+  const r = await postSim({ from: 'SOL', to: 'MintX', percent: 50, realQuote: true });
+  const j = await r.json();
+  assert.equal(r.status, 200);
+  assert.equal(j.realQuote.available, true);
+  assert.equal(j.realQuote.quote.outputMint, 'MintX');
+  assert.equal(j.realQuote.quote.outAmount, '199000000');
+});
+
+test('rota /simulate-swap: sem realQuote no corpo, não chama a Jupiter', async () => {
+  let called = false;
+  jupiterHandler = () => { called = true; return new Response('{}', { status: 200 }); };
+  const r = await postSim({ from: 'SOL', to: 'MintX', percent: 50 });
+  const j = await r.json();
+  assert.equal(r.status, 200);
+  assert.equal(j.realQuote, null);
+  assert.equal(called, false);
 });
 
 test('rota /simulate-swap: troca para um ativo fora da carteira (busca na CoinGecko)', async () => {

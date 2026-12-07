@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { simulateSwap, SimulationError } from '../src/services/simulate.js';
+import { JupiterError } from '../src/services/jupiter.js';
 
 const USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
 const BONK = 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263';
@@ -94,6 +95,60 @@ test('from ou to ausentes lançam erro de validação', async () => {
   const pf = portfolioOf([pos({ type: 'SOL', symbol: 'SOL', valueUsd: 1000 })]);
   await assert.rejects(() => simulateSwap(pf, { to: USDC, percent: 10 }), (e) => e.code === 'INVALID_FROM');
   await assert.rejects(() => simulateSwap(pf, { from: 'SOL', percent: 10 }), (e) => e.code === 'INVALID_TO');
+});
+
+test('realQuote (opcional): com decimais e preço disponíveis, consulta a Jupiter com o amount raw correto', async () => {
+  const pf = portfolioOf([
+    pos({ type: 'SOL', symbol: 'SOL', valueUsd: 1000 }),
+    pos({ mint: USDC, symbol: 'USDC', valueUsd: 0 }),
+  ]);
+  let calledWith = null;
+  const deps = {
+    getMarkets: async () => ({ assets: [{ priceUsd: 200 }], notFound: [], fetchedAt: 'T' }), // preço "fresco" do SOL
+    getTokenMintInfo: async () => ({ decimals: 6 }), // decimais da USDC (mint de saída)
+    getJupiterQuote: async (args) => {
+      calledWith = args;
+      return { inputMint: args.inputMint, outputMint: args.outputMint, inAmount: String(args.amount), outAmount: '123000000', priceImpactPct: 0.01, slippageBps: 50, route: [{ dex: 'Raydium', pct: 100 }], contextSlot: 1, fetchedAt: 'T' };
+    },
+  };
+  const r = await simulateSwap(pf, { from: 'SOL', to: USDC, percent: 50, realQuote: true }, deps);
+  // 50% de 1000 = 500 USD; a 200 USD/SOL = 2.5 SOL; 9 casas decimais -> 2_500_000_000
+  assert.equal(calledWith.inputMint, 'So11111111111111111111111111111111111111112');
+  assert.equal(calledWith.outputMint, USDC);
+  assert.equal(calledWith.amount, 2_500_000_000);
+  assert.equal(r.realQuote.available, true);
+  assert.equal(r.realQuote.quote.outAmount, '123000000');
+  assert.equal(r.realQuote.quote.outAmountTokens, 123); // 123_000_000 / 10^6
+});
+
+test('realQuote: omitido por padrão quando não pedido', async () => {
+  const pf = portfolioOf([pos({ type: 'SOL', symbol: 'SOL', valueUsd: 800 }), pos({ mint: USDC, symbol: 'USDC', valueUsd: 200 })]);
+  const r = await simulateSwap(pf, { from: 'SOL', to: USDC, percent: 10 });
+  assert.equal(r.realQuote, null);
+});
+
+test('realQuote: destino novo (só CoinGecko, sem mint) fica indisponível com motivo claro', async () => {
+  const pf = portfolioOf([pos({ type: 'SOL', symbol: 'SOL', valueUsd: 1000 })]);
+  const getMarkets = async (ids) => ({
+    assets: [{ id: ids[0], symbol: 'usdc', name: 'USD Coin', change24hPct: 0, volume24hUsd: 1, marketCapUsd: 1, priceUsd: 1 }],
+    notFound: [], fetchedAt: 'T',
+  });
+  const r = await simulateSwap(pf, { from: 'SOL', to: 'usd-coin', percent: 10, realQuote: true }, { getMarkets });
+  assert.equal(r.realQuote.available, false);
+  assert.equal(r.realQuote.reason, 'NO_MINT_FOR_TO');
+});
+
+test('realQuote: falha da Jupiter (ex.: sem rota) não derruba a simulação', async () => {
+  const pf = portfolioOf([pos({ type: 'SOL', symbol: 'SOL', valueUsd: 1000 }), pos({ mint: USDC, symbol: 'USDC', valueUsd: 0 })]);
+  const deps = {
+    getMarkets: async () => ({ assets: [{ priceUsd: 200 }], notFound: [], fetchedAt: 'T' }),
+    getTokenMintInfo: async () => ({ decimals: 6 }),
+    getJupiterQuote: async () => { throw new JupiterError('sem rota', { status: 404, code: 'NO_ROUTE' }); },
+  };
+  const r = await simulateSwap(pf, { from: 'SOL', to: USDC, percent: 10, realQuote: true }, deps);
+  assert.equal(r.realQuote.available, false);
+  assert.equal(r.realQuote.reason, 'NO_ROUTE');
+  assert.ok(r.swap); // o resto da simulação segue normal
 });
 
 test('alertas de risco refletem a melhora/piora simulada (concentração)', async () => {
