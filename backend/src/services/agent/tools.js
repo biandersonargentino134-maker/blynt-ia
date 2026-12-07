@@ -6,7 +6,8 @@ import { getTokenXray } from '../tokenXray.js';
 import { getSolanaRadar } from '../radar.js';
 import { simulateSwap, SimulationError } from '../simulate.js';
 import { getJupiterQuote } from '../jupiter.js';
-import { parseAssetIds, parseAddress, parseMint, parseAssetId, parseDays, parseCategoryQuery, parseRadarArgs, ToolArgError } from './validation.js';
+import { getWalletActivity } from '../activity.js';
+import { parseAssetIds, parseAddress, parseMint, parseAssetId, parseDays, parseCategoryQuery, parseRadarArgs, parseActivityLimit, ToolArgError } from './validation.js';
 
 const MAX_POSITIONS = 10;
 const MAX_ALERTS = 30;
@@ -44,7 +45,7 @@ function compactRisks(risks) {
 // Cada ferramenta: declaração neutra (nome, descrição, parâmetros) + execução com argumentos validados.
 // `deps` permite trocar os serviços nos testes.
 export function createTools(deps = {}) {
-  const svc = { getMarkets, getPortfolio, getMarketRisks, getWalletRisks, getTokenMintInfo, getTokenXray, getSolanaRadar, simulateSwap, getMarketChart, getTrending, getCategoryMarket, getSolanaTokenPrices, getJupiterQuote, ...deps };
+  const svc = { getMarkets, getPortfolio, getMarketRisks, getWalletRisks, getTokenMintInfo, getTokenXray, getSolanaRadar, simulateSwap, getMarketChart, getTrending, getCategoryMarket, getSolanaTokenPrices, getJupiterQuote, getWalletActivity, ...deps };
   return [
     {
       name: 'get_market_prices',
@@ -180,6 +181,31 @@ export function createTools(deps = {}) {
           after: { ...result.after, alerts: compactAlerts(result.after.alerts) },
           realQuote: result.realQuote,
           disclaimer: result.disclaimer,
+        };
+      },
+    },
+    {
+      name: 'get_wallet_activity',
+      description: 'Atividade recente de uma carteira Solana: últimas transações assinadas por ela, lidas direto da blockchain, com o tipo estimado (transferência de SOL, transferência de token, troca, outro), sucesso/falha, taxa e programas envolvidos (ex.: Jupiter, Raydium). Não é um dado oficial de categoria da transação, é uma estimativa do Blynt IA a partir das mudanças de saldo.',
+      parameters: {
+        type: 'object',
+        properties: {
+          address: ADDRESS_PARAM,
+          limit: { type: 'number', description: 'Quantas transações recentes trazer (1 a 25). Padrão: 15.' },
+        },
+        required: ['address'],
+      },
+      async execute(args) {
+        const address = parseAddress(args.address);
+        const limit = parseActivityLimit(args.limit);
+        const r = await svc.getWalletActivity(address, { limit });
+        return {
+          address: r.address, limit: r.limit, fetchedAt: r.fetchedAt, disclaimer: r.disclaimer,
+          activity: r.activity.map((a) => ({
+            signature: a.signature, timestamp: a.timestamp, success: a.success, detailsAvailable: a.detailsAvailable,
+            type: a.type, direction: a.direction, solChange: a.solChange, feeSol: a.feeSol,
+            tokenChanges: a.tokenChanges, programs: a.programs,
+          })),
         };
       },
     },

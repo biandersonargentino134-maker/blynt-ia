@@ -7,6 +7,7 @@ import { PageHeader, Card, Loading, ErrorBox, Notice, Change, RefreshButton, Cop
 import { DonutChart, groupForChart } from '../components/charts.jsx';
 import { SEVERITY } from '../components/AlertCard.jsx';
 import SimulatorCard from '../components/SimulatorCard.jsx';
+import ActivityCard from '../components/ActivityCard.jsx';
 import AddressBar from '../components/AddressBar.jsx';
 import { formatUsd, formatPct, formatAmount, shortAddress, formatTime } from '../utils/format.js';
 
@@ -202,6 +203,7 @@ export default function Wallet() {
           </div>
 
           {positions.length > 0 && <SimulatorCard address={data.address} positions={positions} />}
+          <ActivityCard address={data.address} />
         </>
       )}
     </section>

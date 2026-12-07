@@ -64,12 +64,20 @@ const fakes = {
     ],
     disclaimer: 'd', fetchedAt: 'T',
   }),
+  getWalletActivity: async (address, { limit }) => ({
+    address, limit, fetchedAt: 'T', disclaimer: 'd',
+    activity: Array.from({ length: limit }, (_, i) => ({
+      signature: `Sig${i}`, timestamp: '2026-12-07T00:00:00.000Z', success: true, detailsAvailable: true,
+      type: 'sol_transfer', direction: 'out', solChange: 1.5, feeSol: 0.000005, tokenChanges: [], programs: ['system'],
+      explorerUrl: `https://explorer.solana.com/tx/Sig${i}`,
+    })),
+  }),
 };
 const tools = createTools(fakes);
 
-test('declarações têm nome, descrição e parâmetros; 11 ferramentas', () => {
+test('declarações têm nome, descrição e parâmetros; 12 ferramentas', () => {
   const decl = listToolDeclarations(tools);
-  assert.deepEqual(decl.map((d) => d.name), ['get_market_prices', 'get_market_risks', 'get_wallet_portfolio', 'check_token_safety', 'get_token_xray', 'get_solana_radar', 'get_wallet_risks', 'simulate_wallet_swap', 'get_price_history', 'get_trending', 'get_category_market']);
+  assert.deepEqual(decl.map((d) => d.name), ['get_market_prices', 'get_market_risks', 'get_wallet_portfolio', 'check_token_safety', 'get_token_xray', 'get_solana_radar', 'get_wallet_risks', 'simulate_wallet_swap', 'get_wallet_activity', 'get_price_history', 'get_trending', 'get_category_market']);
   for (const d of decl) { assert.ok(d.description.length > 20); assert.equal(d.parameters.type, 'object'); assert.equal(d.execute, undefined); }
   assert.deepEqual(decl[2].parameters.required, ['address']);
   assert.deepEqual(decl[3].parameters.required, ['mint']);
@@ -223,6 +231,34 @@ test('simulate_wallet_swap: erro de simulação (ex.: ativo não encontrado) vir
   assert.equal(r.error.code, 'FROM_NOT_FOUND');
 });
 
+test('get_wallet_activity: devolve atividade com limit padrão (15) e repassa os campos', async () => {
+  const r = await executeTool('get_wallet_activity', { address: ADDR }, tools);
+  assert.equal(r.ok, true);
+  assert.equal(r.data.limit, 15);
+  assert.equal(r.data.activity.length, 15);
+  assert.equal(r.data.activity[0].type, 'sol_transfer');
+  assert.equal(r.data.activity[0].programs[0], 'system');
+});
+
+test('get_wallet_activity: repassa limit customizado', async () => {
+  const r = await executeTool('get_wallet_activity', { address: ADDR, limit: 5 }, tools);
+  assert.equal(r.ok, true);
+  assert.equal(r.data.limit, 5);
+  assert.equal(r.data.activity.length, 5);
+});
+
+test('get_wallet_activity: limit fora de 1-25 retorna INVALID_ARGS', async () => {
+  const r = await executeTool('get_wallet_activity', { address: ADDR, limit: 100 }, tools);
+  assert.equal(r.ok, false);
+  assert.equal(r.error.code, 'INVALID_ARGS');
+});
+
+test('get_wallet_activity: endereço inválido retorna INVALID_ARGS', async () => {
+  const r = await executeTool('get_wallet_activity', { address: 'x' }, tools);
+  assert.equal(r.ok, false);
+  assert.equal(r.error.code, 'INVALID_ARGS');
+});
+
 test('get_price_history: valida id e days, devolve pontos e resumo', async () => {
   const r = await executeTool('get_price_history', { id: 'solana', days: 30 }, tools);
   assert.equal(r.ok, true);
@@ -279,7 +315,7 @@ test('erros: ferramenta desconhecida, argumentos inválidos, falha do upstream, 
 
 test('rotas: GET /api/ai/tools e POST com ferramenta desconhecida / argumento inválido', async () => {
   const list = await (await fetch(`${base}/api/ai/tools`)).json();
-  assert.equal(list.tools.length, 11);
+  assert.equal(list.tools.length, 12);
   const nf = await fetch(`${base}/api/ai/tools/xyz`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
   assert.equal(nf.status, 404);
   const bad = await fetch(`${base}/api/ai/tools/get_wallet_risks`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ address: 'abc' }) });

@@ -1,13 +1,13 @@
 # Blynt IA — Progresso Atual
 
-**Atualizado em:** 2026-12-07 (simulador de swap com cotação real da Jupiter — concluída e validada)
+**Atualizado em:** 2026-12-07 (atividade recente da carteira — concluída e validada)
 
 ## Fase atual
 Dia 11 — Funcionalidades extras pós-MVP, para reforçar a submissão do hackathon. Tarefas 01 a 09 e Partes 1 a 4 da IA concluídas; os 5 módulos estão implementados e testados.
 
 Plano de funcionalidades extras (uma por vez, commits separados): 1) Verificador de segurança de tokens (Solana) — **CONCLUÍDA**, ver seção própria abaixo; 2) Simulador "e se" de carteira — **CONCLUÍDA**, ver seção própria abaixo; 3) Mais dados da CoinGecko no agente (histórico, trending, categorias) — **CONCLUÍDA**; 4) Alertas explicados pela IA — **CONCLUÍDA**.
 
-Depois do visual novo e dos itens menores (07/12/2026), o usuário pediu para aproveitar melhor a API da CoinGecko e a Solana/Phantom, não só analytics com agente de IA. 5 ideias propostas e aprovadas pelo usuário ("vamos fazer tudo isso"), nesta ordem: **1) Raio-X de token — CONCLUÍDA**; **2) Solana Radar — CONCLUÍDA** (ver seções próprias); **3) Simulador de swap com cotação real da Jupiter — CONCLUÍDA** (ver seção própria); 4) Atividade recente da carteira — próxima; 5) Assinatura real via Phantom (relaxaria a regra atual de só leitura — decisão adiada, provavelmente pós-hackathon).
+Depois do visual novo e dos itens menores (07/12/2026), o usuário pediu para aproveitar melhor a API da CoinGecko e a Solana/Phantom, não só analytics com agente de IA. 5 ideias propostas e aprovadas pelo usuário ("vamos fazer tudo isso"), nesta ordem: **1) Raio-X de token — CONCLUÍDA**; **2) Solana Radar — CONCLUÍDA** (ver seções próprias); **3) Simulador de swap com cotação real da Jupiter — CONCLUÍDA** (ver seção própria); **4) Atividade recente da carteira — CONCLUÍDA** (ver seção própria); 5) Assinatura real via Phantom — próxima (decisão adiada) (relaxaria a regra atual de só leitura — decisão adiada, provavelmente pós-hackathon).
 
 ## Funcionalidades implementadas
 - Frontend (Tarefa 07):
@@ -410,15 +410,24 @@ O quê: 3ª das 5 novas funcionalidades aprovadas. Melhoria do simulador "e se" 
 - Frontend: `SimulatorCard.jsx` ganhou uma checkbox "Também buscar a cotação real desse swap agora" e, quando disponível, um bloco mostrando quantidade de entrada/saída em tokens (não em unidades mínimas), impacto no preço, slippage máximo e a rota (quais DEXes); quando indisponível, mostra o motivo em português simples. `services/api.js` repassa `realQuote`. Build (`npm run build`) ok.
 - Teste real do usuário: `npm test` confirmado 167/167 na máquina dele; na interface, confirmou que o aviso "destino sem mint" aparece corretamente ao trocar por um ativo novo (só ID da CoinGecko, ex. JUP), e depois confirmou o bloco de cotação real funcionando ao trocar por um ativo já existente na carteira.
 
+## Atividade recente da carteira — CONCLUÍDA, validada pelo usuário com dados reais em 07/12/2026
+O quê: 4ª das 5 novas funcionalidades aprovadas. Lista as últimas transações assinadas por uma carteira, lidas direto do RPC da Solana (somente leitura), com uma classificação estimada do que aconteceu em cada uma (transferência de SOL, de token, possível troca, ou interação com programa não reconhecida), sucesso/falha, taxa paga e quais programas conhecidos participaram (Jupiter, Raydium, Orca etc.).
+- `services/solana.js`: 2 funções novas, `getRecentSignatures(address, limit)` (`getSignaturesForAddress`) e `getParsedTransaction(signature)` (`getTransaction`, `encoding: jsonParsed`, com cache de 10 min — transação confirmada não muda).
+- `services/activity.js` (novo): `getWalletActivity(address, {limit})` busca as assinaturas e, em paralelo (`Promise.allSettled`), a transação detalhada de cada uma; se uma transação específica não puder ser buscada (comum em RPC público instável/transação antiga podada), a linha ainda aparece com sucesso/falha e horário (que já vêm na lista de assinaturas), só sem o detalhamento de saldo — nunca derruba a lista inteira. Pra cada transação detalhada, calcula a variação líquida de SOL (descontando a taxa quando o endereço é quem pagou) e a variação de cada token SPL do endereço (comparando `preTokenBalances`/`postTokenBalances` por índice de conta, filtrado por `owner`), e classifica: token+SOL mudando juntos, ou saída e entrada de tokens diferentes → "possível troca"; só token → "transferência de token"; só SOL → "transferência de SOL"; nada relevante → "outro". É uma estimativa do Blynt IA a partir das mudanças de saldo, não um dado oficial da transação (deixado explícito no `disclaimer`).
+- `config/programs.js` (novo): nomes amigáveis pra uma lista curta de programas conhecidos (Jupiter, Raydium, Orca, Magic Eden, Tensor etc.) — programas fora da lista aparecem com o endereço abreviado.
+- Rota `GET /api/wallet/:address/activity?limit=15` (1 a 25, padrão 15) e ferramenta do agente `get_wallet_activity({address, limit})` (12ª ferramenta).
+- Testes: `test/activity.test.js` (serviço: transferência de SOL, recebimento de token com símbolo conhecido, troca SOL↔token, troca token↔token, transação que falhou, transação cujos detalhes não puderam ser buscados, limite entre 1-25, carteira sem transações), `test/wallet.test.js` (rota, +3), `test/agentTools.test.js` (ferramenta, +4, contagem de ferramentas 11→12). Suíte completa do backend: **182/182**.
+- Frontend: `components/ActivityCard.jsx` (novo, usado na página Carteira) — lista as transações com ícone de direção (entrada/saída/troca), tipo, programas envolvidos, horário, mudança de saldo (SOL e/ou tokens) e link pro Solana Explorer; seletor de quantas trazer (10/15/25). `services/api.js` ganhou `getWalletActivity`. Build (`npm run build`) e suíte do frontend (16/16, sem mudança nela) ok.
+- Teste real do usuário: testou na interface com uma carteira real; as transações recentes dela eram interações de taxa/roteamento que não mudam o saldo da própria carteira (confirmado comparando uma delas no Solana Explorer — fee payer = a carteira, saldo caiu só a taxa, nada mais), então "Interação com programa"/"sem mudança de saldo relevante" bateu certinho com o Explorer. Os outros tipos (transferência de SOL/token, troca) ficam cobertos pelos testes automatizados (`test/activity.test.js`), que simulam cada caso.
+
 ## Última tarefa concluída
-Simulador de swap com cotação real da Jupiter (3ª das 5 novas funcionalidades aprovadas): backend (`services/jupiter.js`, parâmetro opcional `realQuote` em `simulateSwap`, 167/167 testes) e frontend (checkbox + bloco de cotação real em `SimulatorCard.jsx`) completos e validados pelo usuário com dados reais em 07/12/2026.
+Atividade recente da carteira (4ª das 5 novas funcionalidades aprovadas): backend (`services/activity.js`, `services/solana.js` ampliado, 182/182 testes) e frontend (`components/ActivityCard.jsx` na página Carteira) completos e validados pelo usuário com dados reais em 07/12/2026.
 
 ## Próxima tarefa exata
-1. Seguir para a 4ª ideia aprovada: atividade recente da carteira.
-2. Depois: 5ª ideia (decisão adiada) — assinatura real via Phantom.
-3. Deploy na Vercel (backend + frontend no ar, com as chaves só no painel da Vercel), seguindo e atualizando `docs/DEPLOY.md`. Prioridade: o prazo do hackathon é 15/12.
-4. Depois: README/documentação de entrega e vídeo de demonstração.
-5. Item menor restante, sem prazo: teste real da Phantom (depende de testar com a extensão de verdade).
+1. Seguir para a 5ª ideia aprovada (decisão adiada) — assinatura real via Phantom.
+2. Deploy na Vercel (backend + frontend no ar, com as chaves só no painel da Vercel), seguindo e atualizando `docs/DEPLOY.md`. Prioridade: o prazo do hackathon é 15/12.
+3. Depois: README/documentação de entrega e vídeo de demonstração.
+4. Item menor restante, sem prazo: teste real da Phantom (depende de testar com a extensão de verdade).
 
 ## Instruções para continuar
 1. Ler este arquivo; consultar `ARCHITECTURE.md` só se necessário.

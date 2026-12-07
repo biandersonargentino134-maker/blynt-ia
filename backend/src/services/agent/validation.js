@@ -70,6 +70,19 @@ export function parseCategoryQuery(value) {
 const ALLOWED_RADAR_KINDS = ['trending', 'new'];
 const ALLOWED_RADAR_DURATIONS = ['5m', '1h', '6h', '24h'];
 
+const MIN_ACTIVITY_LIMIT = 1;
+const MAX_ACTIVITY_LIMIT = 25;
+
+// limit: quantas transações recentes trazer (padrão 15, entre 1 e 25).
+export function parseActivityLimit(value) {
+  if (value === undefined || value === null) return 15;
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < MIN_ACTIVITY_LIMIT || n > MAX_ACTIVITY_LIMIT) {
+    throw new ToolArgError(`"limit" deve ser um número inteiro entre ${MIN_ACTIVITY_LIMIT} e ${MAX_ACTIVITY_LIMIT}.`);
+  }
+  return n;
+}
+
 // kind: "trending" (padrão) ou "new". duration: só usado com "trending".
 export function parseRadarArgs({ kind, duration } = {}) {
   const k = kind === undefined || kind === null ? 'trending' : String(kind).trim().toLowerCase();

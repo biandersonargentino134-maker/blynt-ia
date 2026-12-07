@@ -119,3 +119,45 @@ test('falha de rede vira 502 NETWORK', async () => {
   assert.equal(r.status, 502);
   assert.equal((await r.json()).code, 'NETWORK');
 });
+
+// ---------- rota /activity ----------
+const activityHandler = (body) => {
+  if (body.method === 'getSignaturesForAddress') {
+    return { body: { result: [{ signature: 'Sig1', slot: 1, blockTime: 1765000000, err: null }] } };
+  }
+  if (body.method === 'getTransaction') {
+    return {
+      body: {
+        result: {
+          transaction: { message: { accountKeys: [{ pubkey: ADDR, signer: true, writable: true }], instructions: [{ programId: '11111111111111111111111111111111', program: 'system' }] } },
+          meta: { err: null, fee: 5000, preBalances: [2_000_000_000], postBalances: [1_000_000_000 - 5000], preTokenBalances: [], postTokenBalances: [] },
+        },
+      },
+    };
+  }
+  return { body: {} };
+};
+
+test('rota /activity: lista a atividade recente com o limite padrão', async () => {
+  handler = activityHandler;
+  const r = await realFetch(`${base}/api/wallet/${ADDR}/activity`);
+  const j = await r.json();
+  assert.equal(r.status, 200);
+  assert.equal(j.limit, 15);
+  assert.equal(j.activity.length, 1);
+  assert.equal(j.activity[0].type, 'sol_transfer');
+  assert.equal(j.activity[0].solChange, -1);
+});
+
+test('rota /activity: aceita ?limit= e aplica o teto de 25', async () => {
+  handler = activityHandler;
+  let j = await (await realFetch(`${base}/api/wallet/${ADDR}/activity?limit=3`)).json();
+  assert.equal(j.limit, 3);
+  j = await (await realFetch(`${base}/api/wallet/${ADDR}/activity?limit=999`)).json();
+  assert.equal(j.limit, 25);
+});
+
+test('rota /activity: endereço inválido retorna 400 sem consultar nada', async () => {
+  const r = await realFetch(`${base}/api/wallet/abc/activity`);
+  assert.equal(r.status, 400);
+});

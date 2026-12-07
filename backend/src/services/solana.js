@@ -10,8 +10,10 @@ const TOKEN_PROGRAMS = [
 
 const ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 const MINT_CACHE_TTL_MS = 5 * 60 * 1000;
+const TX_CACHE_TTL_MS = 10 * 60 * 1000; // transação confirmada não muda; só evita refazer a mesma consulta em pouco tempo
 const cache = new Map();
 const mintCache = new Map();
+const txCache = new Map();
 
 export class SolanaError extends Error {
   constructor(message, { status = 502, code = 'UPSTREAM_ERROR' } = {}) {
@@ -25,6 +27,7 @@ export class SolanaError extends Error {
 export function clearCache() {
   cache.clear();
   mintCache.clear();
+  txCache.clear();
 }
 
 // Um endereço Solana é uma chave pública de 32 bytes codificada em base58.
@@ -182,4 +185,22 @@ export async function getTokenMintInfo(mintAddress) {
 // true se o token ainda tiver mintAuthority ou freezeAuthority ativas (sinal de risco).
 export function isMintRisky(mintInfo) {
   return Boolean(mintInfo?.mintAuthority) || Boolean(mintInfo?.freezeAuthority);
+}
+
+// Últimas assinaturas (transações) de um endereço, mais recente primeiro. Cada item já traz
+// slot, horário, sucesso/falha (campo "err") e memo, sem precisar buscar a transação inteira.
+export async function getRecentSignatures(address, limit) {
+  const result = await rpc('getSignaturesForAddress', [address, { limit, commitment: 'confirmed' }]);
+  return Array.isArray(result) ? result : [];
+}
+
+// Transação completa (decodificada), usada pra extrair o que de fato mudou de saldo.
+// Pode retornar null se a transação não for mais encontrada (raro, mas acontece em RPCs públicos).
+export async function getParsedTransaction(signature) {
+  const cached = txCache.get(signature);
+  if (cached && Date.now() - cached.at < TX_CACHE_TTL_MS) return cached.value;
+
+  const result = await rpc('getTransaction', [signature, { encoding: 'jsonParsed', maxSupportedTransactionVersion: 0, commitment: 'confirmed' }]);
+  txCache.set(signature, { at: Date.now(), value: result });
+  return result;
 }
