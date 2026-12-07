@@ -10,8 +10,12 @@ export const RISK_RULES = {
   // Mercado (ativos individuais)
   assetDrop24h: { medium: -10, high: -20 },
   assetDrop7d: { medium: -20, high: -35 },
-  volatility24h: { medium: 15, high: 30 },       // (máxima - mínima) / mínima, em %
+  volatility24h: { medium: 15, high: 30 },        // (máxima - mínima) / mínima, em %
   turnover: { medium: 0.5, high: 1 },             // volume 24h / market cap
+  // Raio-X de token (dados on-chain da CoinGecko/GeckoTerminal)
+  tokenTop10Concentration: { medium: 50, high: 70 },  // % do supply nos 10 maiores holders
+  tokenDeveloperHolding: { medium: 10, high: 25 },    // % do supply na carteira do desenvolvedor
+  tokenLowLiquidityUsd: { medium: 20000, high: 5000 }, // reserva total das pools em USD (quanto MENOR, pior)
 };
 
 export const RISK_DISCLAIMER =

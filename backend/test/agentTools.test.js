@@ -19,6 +19,18 @@ const fakes = {
   getPortfolio: async (address) => ({ address, fetchedAt: 'T', totals: { valueUsd: 10 }, concentration: { top1Pct: 50 }, warnings: [], positions: Array.from({ length: 12 }, (_, i) => ({ type: 'TOKEN', symbol: `S${i}`, name: null, mint: `m${i}`, amount: 1, priceUsd: 1, change24hPct: 0, valueUsd: 1, sharePct: 1, volume24hUsd: 9, marketCapUsd: 9 })) }),
   getWalletRisks: async (address) => ({ address, fetchedAt: 'T', portfolio: { valueUsd: 10 }, summary: { level: 'none' }, alerts: [], coverage: {}, rules: {}, disclaimer: 'd', warnings: ['w'] }),
   getTokenMintInfo: async (mint) => ({ mint, mintAuthority: 'Auth1111111111111111111111111111111111111', freezeAuthority: null, decimals: 6, supply: '1000', fetchedAt: 'T' }),
+  getTokenXray: async (mint) => ({
+    mint, network: 'solana', fetchedAt: 'T',
+    identity: { name: 'Fake Token', symbol: 'FAKE', decimals: 6, imageUrl: null, coingeckoCoinId: null, description: 'd', categories: [] },
+    socials: { websites: [], discordUrl: null, telegramHandle: null, twitterHandle: null },
+    security: { mintAuthority: null, freezeAuthority: null, risky: false, isHoneypot: false, gtScore: 80, gtVerified: true, coingeckoMintAuthorityFlag: null, coingeckoFreezeAuthorityFlag: null },
+    holders: { count: 500, top10Pct: 42, restPct: 58, developerHoldingPct: 3, list: Array.from({ length: 8 }, (_, i) => ({ rank: i + 1, address: `H${i}`, label: null, amount: '1', pct: 1, valueUsd: 1, explorerUrl: 'x' })) },
+    market: { priceUsd: 0.5, fdvUsd: 1e6, marketCapUsd: 9e5, volume24hUsd: 1e5, totalReserveUsd: 5e4, totalSupply: '2000000', lastTradeAt: 'T' },
+    dataAvailability: { mintCheck: true, metadata: true, marketData: true, holdersList: true },
+    summary: { level: 'none', high: 0, medium: 0, low: 0, info: 0 },
+    alerts: Array.from({ length: 35 }, (_, i) => alert(i)),
+    rules: {}, disclaimer: 'd',
+  }),
   simulateSwap: async (portfolio, { from, to, percent }) => ({
     swap: { from: { key: from, symbol: from, mint: null }, to: { key: to, symbol: to, mint: null, isNew: false }, percent, amountUsd: 1, totalValueUsd: 10 },
     before: { concentration: { key: from, symbol: from, pct: 90 }, hhi: 8100, summary: { level: 'high' }, alerts: Array.from({ length: 32 }, (_, i) => alert(i)) },
@@ -44,9 +56,9 @@ const fakes = {
 };
 const tools = createTools(fakes);
 
-test('declarações têm nome, descrição e parâmetros; 5 ferramentas', () => {
+test('declarações têm nome, descrição e parâmetros; 10 ferramentas', () => {
   const decl = listToolDeclarations(tools);
-  assert.deepEqual(decl.map((d) => d.name), ['get_market_prices', 'get_market_risks', 'get_wallet_portfolio', 'check_token_safety', 'get_wallet_risks', 'simulate_wallet_swap', 'get_price_history', 'get_trending', 'get_category_market']);
+  assert.deepEqual(decl.map((d) => d.name), ['get_market_prices', 'get_market_risks', 'get_wallet_portfolio', 'check_token_safety', 'get_token_xray', 'get_wallet_risks', 'simulate_wallet_swap', 'get_price_history', 'get_trending', 'get_category_market']);
   for (const d of decl) { assert.ok(d.description.length > 20); assert.equal(d.parameters.type, 'object'); assert.equal(d.execute, undefined); }
   assert.deepEqual(decl[2].parameters.required, ['address']);
   assert.deepEqual(decl[3].parameters.required, ['mint']);
@@ -102,6 +114,23 @@ test('check_token_safety: risky=false quando as duas autoridades estão nulas', 
   const safe = createTools({ ...fakes, getTokenMintInfo: async (mint) => ({ mint, mintAuthority: null, freezeAuthority: null, decimals: 9, fetchedAt: 'T' }) });
   const r = await executeTool('check_token_safety', { mint: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v' }, safe);
   assert.equal(r.data.risky, false);
+});
+
+test('get_token_xray: devolve identidade/segurança/holders/mercado compactos e limita a lista de holders a 5', async () => {
+  const r = await executeTool('get_token_xray', { mint: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v' }, tools);
+  assert.equal(r.ok, true);
+  assert.equal(r.data.identity.symbol, 'FAKE');
+  assert.equal(r.data.holders.top10Pct, 42);
+  assert.equal(r.data.holders.list.length, 5);
+  assert.equal(r.data.market.priceUsd, 0.5);
+  assert.equal(r.data.alerts.length, 30); // MAX_ALERTS
+  assert.equal(r.data.rules, undefined);
+});
+
+test('get_token_xray: mint inválido retorna INVALID_ARGS', async () => {
+  const r = await executeTool('get_token_xray', { mint: 'abc' }, tools);
+  assert.equal(r.ok, false);
+  assert.equal(r.error.code, 'INVALID_ARGS');
 });
 
 test('check_token_safety: mint inválido retorna INVALID_ARGS', async () => {
@@ -196,7 +225,7 @@ test('erros: ferramenta desconhecida, argumentos inválidos, falha do upstream, 
 
 test('rotas: GET /api/ai/tools e POST com ferramenta desconhecida / argumento inválido', async () => {
   const list = await (await fetch(`${base}/api/ai/tools`)).json();
-  assert.equal(list.tools.length, 9);
+  assert.equal(list.tools.length, 10);
   const nf = await fetch(`${base}/api/ai/tools/xyz`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
   assert.equal(nf.status, 404);
   const bad = await fetch(`${base}/api/ai/tools/get_wallet_risks`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ address: 'abc' }) });

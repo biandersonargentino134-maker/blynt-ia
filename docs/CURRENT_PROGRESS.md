@@ -5,7 +5,9 @@
 ## Fase atual
 Dia 11 — Funcionalidades extras pós-MVP, para reforçar a submissão do hackathon. Tarefas 01 a 09 e Partes 1 a 4 da IA concluídas; os 5 módulos estão implementados e testados.
 
-Plano de funcionalidades extras (uma por vez, commits separados): 1) Verificador de segurança de tokens (Solana) — **CONCLUÍDA**, ver seção própria abaixo; 2) Simulador "e se" de carteira — **CONCLUÍDA**, ver seção própria abaixo; 3) Mais dados da CoinGecko no agente (histórico, trending, categorias); 4) Alertas explicados pela IA.
+Plano de funcionalidades extras (uma por vez, commits separados): 1) Verificador de segurança de tokens (Solana) — **CONCLUÍDA**, ver seção própria abaixo; 2) Simulador "e se" de carteira — **CONCLUÍDA**, ver seção própria abaixo; 3) Mais dados da CoinGecko no agente (histórico, trending, categorias) — **CONCLUÍDA**; 4) Alertas explicados pela IA — **CONCLUÍDA**.
+
+Depois do visual novo e dos itens menores (07/12/2026), o usuário pediu para aproveitar melhor a API da CoinGecko e a Solana/Phantom, não só analytics com agente de IA. 5 ideias propostas e aprovadas pelo usuário ("vamos fazer tudo isso"), nesta ordem: **1) Raio-X de token — CONCLUÍDA** (ver seção própria); 2) Solana Radar (descoberta de pools/tokens em alta, GeckoTerminal) — próxima; 3) Simulador de swap com cotação real da Jupiter (melhoria do simulador existente); 4) Atividade recente da carteira; 5) Assinatura real via Phantom (relaxaria a regra atual de só leitura — decisão adiada, provavelmente pós-hackathon).
 
 ## Funcionalidades implementadas
 - Frontend (Tarefa 07):
@@ -378,13 +380,26 @@ Três itens represados resolvidos nesta rodada (o quarto, teste real da Phantom,
 - **Aviso visual de risco na tabela da Carteira — CONCLUÍDA, validada pelo usuário com dados reais em 07/12/2026.** Cada linha da tabela de posições (`frontend/src/pages/Wallet.jsx`) mostra um selo colorido ("Risco alto"/"Risco médio"/"Risco baixo") ao lado do nome do ativo quando há pelo menos um alerta ativo pra aquele ativo especificamente (reaproveita as cores e rótulos de `AlertCard.jsx`). SOL e wSOL são tratados como o mesmo ativo pro selo (mesma regra de agrupamento do backend). Busca os riscos (`getWalletRisks`) em paralelo à busca do portfólio; se a rota de riscos falhar, a página da Carteira continua funcionando normalmente, só sem os selos. Build (`npm run build`) e suíte do frontend (16/16) ok.
   - Teste real do usuário: carteira com 100% concentrada em SOL (HHI 9.996) mostrou o selo "Risco alto" corretamente ao lado de SOL na tabela.
 
+## Raio-X de token (Token X-ray) — CONCLUÍDA, validada pelo usuário com dados reais em 07/12/2026
+O quê: primeira das 5 novas funcionalidades aprovadas pelo usuário. Dado um mint da Solana, combina 4 fontes num relatório único: autoridades de mint/freeze lidas direto do RPC (fonte de verdade), e metadados, dados de mercado on-chain e maiores holders vindos da API on-chain/GeckoTerminal da CoinGecko (mesma chave já configurada).
+- `services/tokenXray.js` (`getTokenXray(mint)`): combina as 4 fontes via `Promise.allSettled`; nenhuma derruba as outras. Só interrompe com erro (404) se o próprio RPC confirmar que o mint não existe; qualquer outra fonte faltando (comum em token muito novo/pouco líquido, ou `top_holders` sem estar no plano) vira alerta informativo "indisponível" e o restante do relatório continua normalmente.
+- 3 funções novas em `services/coingecko.js`: `getOnchainTokenInfo`, `getOnchainTokenData`, `getOnchainTopHolders`.
+- Novas regras em `config/riskRules.js`: concentração nos 10 maiores holders, participação do desenvolvedor, liquidez baixa.
+- Rota `GET /api/token/:mint/xray` (`routes/token.js`) e ferramenta do agente `get_token_xray` (agora 10 ferramentas).
+- Detalhes técnicos completos: ver decisão D33 em `ARCHITECTURE.md`.
+- Testes automatizados: `test/tokenXray.test.js` (serviço: sucesso combinado, cada uma das 4 fontes falhando isoladamente, erro duro de mint inexistente), `test/token.test.js` (rota: 200, 400 endereço inválido, 404 mint inexistente), mais a ferramenta do agente em `test/agentTools.test.js`. Suíte completa do backend: **141/141**, confirmado tanto aqui quanto na máquina do usuário (`npm test`).
+- Frontend: nova página `/token` (`pages/TokenXray.jsx`), link "Raio-X" na navegação (`config/navigation.js`). Campo para colar o mint (mesma validação de formato da Carteira), card de identidade (imagem/nome/símbolo/descrição, pontuação GT), card de segurança on-chain (autoridades de mint/freeze — mostra "Não verificado" quando o RPC falha, em vez de confundir com "revogada" —, honeypot, verificado pela CoinGecko), card de mercado (preço, market cap, FDV, volume, liquidez, supply), distribuição de holders (barra dos top 10 + participação do desenvolvedor + tabela dos maiores holders com link pro explorer), alertas reaproveitando `AlertCard.jsx`, e o aviso legal. `services/api.js` ganhou `getTokenXray`. Build (`npm run build`) e suíte do frontend (16/16, sem mudança nela) ok.
+- Teste real do usuário: confirmado funcionando na interface (`npm run dev`), sem detalhes de problema relatados.
+
 ## Última tarefa concluída
-Os 3 itens menores pós-visual: calibração do HHI, conferência dos mints no Solscan e selo de risco na tabela da Carteira — todos validados (o selo com dados reais em 07/12/2026, carteira 100% concentrada em SOL mostrando "Risco alto" corretamente).
+Raio-X de token (1ª das 5 novas funcionalidades aprovadas): backend (4 fontes combinadas, 141/141 testes) e frontend (página `/token`) completos e validados pelo usuário com dados reais em 07/12/2026.
 
 ## Próxima tarefa exata
-1. Deploy na Vercel (backend + frontend no ar, com as chaves só no painel da Vercel), seguindo e atualizando `docs/DEPLOY.md`. Prioridade: o prazo do hackathon é 15/12.
-2. Depois: README/documentação de entrega e vídeo de demonstração.
-3. Item menor restante, sem prazo: teste real da Phantom (depende de testar com a extensão de verdade).
+1. Seguir para a 2ª ideia aprovada: Solana Radar (descoberta de pools/tokens novos e em alta na Solana via GeckoTerminal).
+2. Depois, seguir as outras 4 ideias aprovadas, na ordem: Solana Radar → simulador com cotação real da Jupiter → atividade recente da carteira → (decisão adiada) assinatura real via Phantom.
+3. Deploy na Vercel (backend + frontend no ar, com as chaves só no painel da Vercel), seguindo e atualizando `docs/DEPLOY.md`. Prioridade: o prazo do hackathon é 15/12.
+4. Depois: README/documentação de entrega e vídeo de demonstração.
+5. Item menor restante, sem prazo: teste real da Phantom (depende de testar com a extensão de verdade).
 
 ## Instruções para continuar
 1. Ler este arquivo; consultar `ARCHITECTURE.md` só se necessário.

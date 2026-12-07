@@ -6,18 +6,18 @@ import { getTokenMintInfo } from './solana.js';
 const SOL_MINT = 'So11111111111111111111111111111111111111112';
 const SEVERITY_ORDER = { high: 0, medium: 1, low: 2, info: 3 };
 
-const fmt = (n, d = 1) =>
+export const fmt = (n, d = 1) =>
   Number(n).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
-const fmtUsd = (n) => `US$ ${fmt(n, 0)}`;
+export const fmtUsd = (n) => `US$ ${fmt(n, 0)}`;
 
 // Severidade para indicadores em que valores ALTOS são piores (ex.: concentração).
-function levelAtLeast(value, { medium, high }) {
+export function levelAtLeast(value, { medium, high }) {
   if (value >= high) return 'high';
   if (value >= medium) return 'medium';
   return null;
 }
 // Severidade para indicadores em que valores BAIXOS/negativos são piores (ex.: queda, volume).
-function levelAtMost(value, { medium, high }) {
+export function levelAtMost(value, { medium, high }) {
   if (value <= high) return 'high';
   if (value <= medium) return 'medium';
   return null;
@@ -52,14 +52,14 @@ export function groupPositions(positions) {
   return groups.map((g) => ({ ...g, sharePct: total > 0 ? (g.valueUsd / total) * 100 : 0 }));
 }
 
-function summarize(alerts) {
+export function summarize(alerts) {
   const count = { high: 0, medium: 0, low: 0, info: 0 };
   for (const a of alerts) count[a.severity] += 1;
   const level = count.high ? 'high' : count.medium ? 'medium' : count.low ? 'low' : 'none';
   return { level, ...count };
 }
 
-function sortAlerts(alerts) {
+export function sortAlerts(alerts) {
   return alerts.sort(
     (a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity] || (b.exposurePct ?? 0) - (a.exposurePct ?? 0)
   );

@@ -3,6 +3,7 @@ import cors from 'cors';
 import healthRouter from './routes/health.js';
 import marketRouter from './routes/market.js';
 import walletRouter from './routes/wallet.js';
+import tokenRouter from './routes/token.js';
 import aiRouter from './routes/ai.js';
 import { CoinGeckoError } from './services/coingecko.js';
 import { SolanaError } from './services/solana.js';
@@ -17,6 +18,7 @@ app.use(express.json());
 app.use('/api/health', healthRouter);
 app.use('/api/market', marketRouter);
 app.use('/api/wallet', walletRouter);
+app.use('/api/token', tokenRouter);
 app.use('/api/ai', aiRouter);
 
 app.use((req, res) => {

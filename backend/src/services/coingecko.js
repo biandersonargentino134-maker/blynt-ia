@@ -299,3 +299,109 @@ export async function getCategoryMarket(query) {
     fetchedAt: new Date().toISOString(),
   };
 }
+
+// --- Dados on-chain (GeckoTerminal, expostos pela própria API da CoinGecko em /onchain/...) ---
+// Usados pelo Raio-X de token: metadados, holders e dados de mercado direto do par/pool on-chain,
+// o que funciona mesmo para tokens recém-criados que ainda não têm uma página de moeda na CoinGecko.
+
+// Metadados (nome, imagem, redes sociais, descrição, honeypot, distribuição de holders, mint/freeze
+// segundo a própria CoinGecko). Disponível no plano gratuito (Demo).
+export async function getOnchainTokenInfo(network, address) {
+  const key = `onchain-info:${network}:${address}`;
+  const cached = cache.get(key);
+  if (cached && Date.now() - cached.at < LONG_CACHE_TTL_MS) return { ...cached.value, cached: true };
+
+  const data = await request(`/onchain/networks/${network}/tokens/${address}/info`);
+  const a = data?.data?.attributes;
+  if (!a) throw new CoinGeckoError('Resposta inesperada da CoinGecko (onchain/info).', { code: 'BAD_RESPONSE' });
+
+  const dist = a.holders?.distribution_percentage ?? {};
+  const value = {
+    address: a.address ?? address,
+    name: a.name ?? null,
+    symbol: a.symbol ?? null,
+    decimals: typeof a.decimals === 'number' ? a.decimals : null,
+    imageUrl: a.image_url ?? null,
+    coingeckoCoinId: a.coingecko_coin_id ?? null,
+    description: a.description ?? null,
+    websites: Array.isArray(a.websites) ? a.websites : [],
+    socials: {
+      discordUrl: a.discord_url ?? null,
+      telegramHandle: a.telegram_handle ?? null,
+      twitterHandle: a.twitter_handle ?? null,
+    },
+    categories: Array.isArray(a.categories) ? a.categories : [],
+    gtScore: num(a.gt_score),
+    gtVerified: a.gt_verified ?? null,
+    isHoneypot: typeof a.is_honeypot === 'boolean' ? a.is_honeypot : (a.is_honeypot ?? null),
+    holders: {
+      count: a.holders?.count ?? null,
+      top10Pct: num(dist.top_10),
+      restPct: num(dist.rest),
+      lastUpdatedAt: a.holders?.last_updated ?? null,
+    },
+    developerHoldingPct: num(a.developer_holding_percentage),
+    // Checagem de autoridades feita pela própria CoinGecko (dado complementar/em cache); o Blynt IA
+    // usa a leitura direta da blockchain (services/solana.js) como fonte principal desses dois sinais.
+    mintAuthorityFlag: a.mint_authority ?? null,
+    freezeAuthorityFlag: a.freeze_authority ?? null,
+    fetchedAt: new Date().toISOString(),
+  };
+  cache.set(key, { at: Date.now(), value });
+  return { ...value, cached: false };
+}
+
+// Dados de mercado on-chain (preço, FDV, market cap, volume e liquidez do(s) pool(s)). Disponível no
+// plano gratuito (Demo). Útil para tokens muito novos, sem par de mercado "oficial" na CoinGecko ainda.
+export async function getOnchainTokenData(network, address) {
+  const key = `onchain-data:${network}:${address}`;
+  const cached = cache.get(key);
+  if (cached && Date.now() - cached.at < CACHE_TTL_MS) return { ...cached.value, cached: true };
+
+  const data = await request(`/onchain/networks/${network}/tokens/${address}`);
+  const a = data?.data?.attributes;
+  if (!a) throw new CoinGeckoError('Resposta inesperada da CoinGecko (onchain/data).', { code: 'BAD_RESPONSE' });
+
+  const value = {
+    priceUsd: num(Number(a.price_usd)),
+    fdvUsd: num(Number(a.fdv_usd)),
+    marketCapUsd: num(Number(a.market_cap_usd)),
+    volume24hUsd: num(Number(a.volume_usd?.h24)),
+    totalReserveUsd: num(Number(a.total_reserve_in_usd)),
+    totalSupply: a.total_supply ?? null,
+    lastTradeAt: a.last_trade_timestamp ? new Date(a.last_trade_timestamp * 1000).toISOString() : null,
+    fetchedAt: new Date().toISOString(),
+  };
+  cache.set(key, { at: Date.now(), value });
+  return { ...value, cached: false };
+}
+
+// Maiores holders do token (endereço, % do supply, valor em USD). Endpoint exclusivo dos planos
+// pagos (Analyst/Lite/Pro/Enterprise) — propaga erro 4xx da CoinGecko se a chave não tiver acesso.
+export async function getOnchainTopHolders(network, address, { holders = 20 } = {}) {
+  const key = `onchain-holders:${network}:${address}:${holders}`;
+  const cached = cache.get(key);
+  if (cached && Date.now() - cached.at < LONG_CACHE_TTL_MS) return { ...cached.value, cached: true };
+
+  const data = await request(`/onchain/networks/${network}/tokens/${address}/top_holders`, { holders: String(holders) });
+  const a = data?.data?.attributes;
+  if (!a || !Array.isArray(a.holders)) {
+    throw new CoinGeckoError('Resposta inesperada da CoinGecko (onchain/top_holders).', { code: 'BAD_RESPONSE' });
+  }
+
+  const value = {
+    lastUpdatedAt: a.last_updated_at ?? null,
+    list: a.holders.map((h) => ({
+      rank: h.rank ?? null,
+      address: h.address ?? null,
+      label: h.label ?? null,
+      amount: h.amount ?? null,
+      pct: num(Number(h.percentage)),
+      valueUsd: num(Number(h.value)),
+      explorerUrl: h.explorer_url ?? null,
+    })),
+    fetchedAt: new Date().toISOString(),
+  };
+  cache.set(key, { at: Date.now(), value });
+  return { ...value, cached: false };
+}

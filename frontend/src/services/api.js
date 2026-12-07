@@ -36,6 +36,7 @@ export const getMarketRisks = (ids, options) =>
   apiGet(`/api/market/risks${ids ? `?ids=${encodeURIComponent(ids.join(','))}` : ''}`, options);
 export const getPortfolio = (address, options) => apiGet(`/api/wallet/${address}/portfolio`, options);
 export const getWalletRisks = (address, options) => apiGet(`/api/wallet/${address}/risks`, options);
+export const getTokenXray = (mint, options) => apiGet(`/api/token/${mint}/xray`, options);
 
 export async function apiPost(path, body, { signal } = {}) {
   let res;

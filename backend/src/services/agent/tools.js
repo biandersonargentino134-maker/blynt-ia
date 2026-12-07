@@ -2,6 +2,7 @@ import { getMarkets, getMarketChart, getTrending, getCategoryMarket, CoinGeckoEr
 import { getPortfolio } from '../portfolio.js';
 import { getMarketRisks, getWalletRisks } from '../risk.js';
 import { getTokenMintInfo, isMintRisky, SolanaError } from '../solana.js';
+import { getTokenXray } from '../tokenXray.js';
 import { simulateSwap, SimulationError } from '../simulate.js';
 import { parseAssetIds, parseAddress, parseMint, parseAssetId, parseDays, parseCategoryQuery, ToolArgError } from './validation.js';
 
@@ -40,7 +41,7 @@ function compactRisks(risks) {
 // Cada ferramenta: declaração neutra (nome, descrição, parâmetros) + execução com argumentos validados.
 // `deps` permite trocar os serviços nos testes.
 export function createTools(deps = {}) {
-  const svc = { getMarkets, getPortfolio, getMarketRisks, getWalletRisks, getTokenMintInfo, simulateSwap, getMarketChart, getTrending, getCategoryMarket, ...deps };
+  const svc = { getMarkets, getPortfolio, getMarketRisks, getWalletRisks, getTokenMintInfo, getTokenXray, simulateSwap, getMarketChart, getTrending, getCategoryMarket, ...deps };
   return [
     {
       name: 'get_market_prices',
@@ -98,6 +99,21 @@ export function createTools(deps = {}) {
           decimals: info.decimals,
           risky: isMintRisky(info),
           fetchedAt: info.fetchedAt,
+        };
+      },
+    },
+    {
+      name: 'get_token_xray',
+      description: 'Raio-X completo de um token Solana pelo endereço do mint: metadados (nome, descrição, redes sociais), autoridades de emissão/congelamento (direto da blockchain), possível honeypot, concentração nos maiores holders, participação do desenvolvedor, liquidez e dados de mercado on-chain (preço, FDV, market cap). Útil pra avaliar um token específico além do que a ferramenta de segurança simples cobre, inclusive tokens muito novos sem página própria na CoinGecko.',
+      parameters: { type: 'object', properties: { mint: MINT_PARAM }, required: ['mint'] },
+      async execute(args) {
+        const mint = parseMint(args.mint);
+        const x = await svc.getTokenXray(mint);
+        return {
+          mint: x.mint, fetchedAt: x.fetchedAt, identity: x.identity, socials: x.socials, security: x.security,
+          holders: { ...x.holders, list: x.holders.list.slice(0, 5) },
+          market: x.market, dataAvailability: x.dataAvailability,
+          summary: x.summary, alerts: compactAlerts(x.alerts), disclaimer: x.disclaimer,
         };
       },
     },
