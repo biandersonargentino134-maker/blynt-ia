@@ -200,7 +200,7 @@ export default function Agent() {
                 <button
                   key={q}
                   onClick={() => send(q)}
-                  className="rounded-xl border border-line bg-surface px-4 py-3 text-left text-sm hover:border-brand"
+                  className="rounded-xl border border-line bg-surface px-4 py-3 text-left text-sm transition-all duration-200 ease-out hover:-translate-y-0.5 hover:border-brand hover:shadow-[0_0_18px_-8px_var(--color-brand)] active:translate-y-0 active:scale-[0.98]"
                 >
                   {q}
                 </button>
@@ -213,8 +213,19 @@ export default function Agent() {
         <div ref={endRef} />
       </div>
 
-      <form onSubmit={(e) => { e.preventDefault(); send(input); }} className="sticky bottom-16 mt-6 bg-bg/95 pb-2 pt-3 backdrop-blur md:bottom-0">
-        <div className="rounded-2xl border border-line bg-surface p-2 focus-within:border-brand">
+      {/* O fundo "fosco" atrás da caixa (pra cobrir mensagens rolando por baixo) usa uma máscara
+          de opacidade (mask-image) em vez de um retângulo sólido — assim ele esmaece suavemente
+          por cima, sem aquela borda reta/quadrada brigando com o card arredondado logo abaixo. */}
+      <form
+        onSubmit={(e) => { e.preventDefault(); send(input); }}
+        className="sticky bottom-16 mt-8 pb-3 pt-6 backdrop-blur md:bottom-0"
+        style={{
+          background: 'linear-gradient(to bottom, transparent, var(--color-bg) 28px, var(--color-bg))',
+          maskImage: 'linear-gradient(to bottom, transparent, black 28px)',
+          WebkitMaskImage: 'linear-gradient(to bottom, transparent, black 28px)',
+        }}
+      >
+        <div className="rounded-3xl border border-line bg-surface p-4 transition-shadow duration-200 focus-within:border-brand focus-within:shadow-[0_0_0_3px_color-mix(in_oklab,var(--color-brand)_30%,transparent)]">
           <textarea
             ref={textareaRef}
             value={input}
@@ -223,9 +234,10 @@ export default function Agent() {
             rows={2}
             placeholder="Pergunte sobre preços, riscos ou sua carteira"
             aria-label="Pergunta para o agente"
-            className="block w-full resize-none bg-transparent px-2 py-1.5 text-[0.95rem] outline-none placeholder:text-muted"
+            style={{ outline: 'none' }}
+            className="block w-full resize-none bg-transparent px-2 py-2 text-[0.95rem] placeholder:text-muted"
           />
-          <div className="flex items-center justify-between gap-3 px-1 pt-1">
+          <div className="flex items-center justify-between gap-3 px-2 pt-3">
             {address ? (
               <label className="flex min-w-0 cursor-pointer items-center gap-2 text-xs text-muted">
                 <input type="checkbox" checked={useWalletCtx} onChange={(e) => setUseWalletCtx(e.target.checked)} className="accent-brand" />
@@ -241,7 +253,7 @@ export default function Agent() {
               <button
                 type="submit"
                 disabled={sending || !input.trim()}
-                className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-fill text-brand-ink hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-fill text-brand-ink transition-all duration-200 ease-out hover:brightness-110 hover:shadow-[0_0_16px_-4px_var(--color-brand)] active:scale-90 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:shadow-none"
                 aria-label="Enviar pergunta"
               >
                 <ArrowUp size={18} aria-hidden="true" />

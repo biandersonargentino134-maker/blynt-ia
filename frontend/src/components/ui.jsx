@@ -72,10 +72,15 @@ export function Change({ value, digits = 2 }) {
   );
 }
 
+// Transição + microinteração compartilhadas por todos os botões: leve "levantada" com glow no
+// hover, "afundada" no clique (active) — dá sensação tátil sem exagerar. disabled nunca reage.
+const BUTTON_BASE =
+  'transition-all duration-200 ease-out disabled:pointer-events-none disabled:opacity-50 disabled:hover:translate-y-0 disabled:hover:shadow-none';
+
 export const BUTTON_SECONDARY =
-  'rounded-lg border border-line px-3 py-1.5 text-sm text-muted hover:border-brand hover:text-fg disabled:opacity-50';
+  `${BUTTON_BASE} rounded-lg border border-line px-3 py-1.5 text-sm text-muted hover:-translate-y-0.5 hover:border-brand hover:text-fg hover:shadow-[0_0_14px_-6px_var(--color-brand)] active:translate-y-0 active:scale-[0.97]`;
 export const BUTTON_PRIMARY =
-  'rounded-lg bg-brand-fill px-4 py-2 text-sm font-semibold text-brand-ink hover:brightness-110 disabled:opacity-50';
+  `${BUTTON_BASE} rounded-lg bg-brand-fill px-4 py-2 text-sm font-semibold text-brand-ink hover:-translate-y-0.5 hover:shadow-[0_0_22px_-4px_var(--color-brand)] hover:brightness-110 active:translate-y-0 active:scale-[0.98] active:shadow-none`;
 
 export function RefreshButton({ onClick, loading }) {
   return (
@@ -97,7 +102,10 @@ export function CopyButton({ text, label = 'Copiar' }) {
     }
   }
   return (
-    <button onClick={copy} className="rounded-md border border-line px-2 py-0.5 text-xs text-muted hover:border-brand hover:text-fg">
+    <button
+      onClick={copy}
+      className="rounded-md border border-line px-2 py-0.5 text-xs text-muted transition-all duration-200 ease-out hover:border-brand hover:text-fg hover:shadow-[0_0_10px_-5px_var(--color-brand)] active:scale-95"
+    >
       {done ? 'Copiado' : label}
     </button>
   );

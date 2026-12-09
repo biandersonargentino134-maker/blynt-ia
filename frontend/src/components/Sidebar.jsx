@@ -25,7 +25,7 @@ export function ThemeToggle() {
   return (
     <button
       onClick={toggle}
-      className="flex h-8 w-8 items-center justify-center rounded-lg border border-line text-muted hover:border-brand hover:text-fg"
+      className="flex h-8 w-8 items-center justify-center rounded-lg border border-line text-muted transition-all duration-200 ease-out hover:-translate-y-0.5 hover:border-brand hover:text-fg hover:shadow-[0_0_14px_-6px_var(--color-brand)] active:translate-y-0 active:scale-90"
       aria-label={toLight ? 'Mudar para o tema claro' : 'Mudar para o tema escuro'}
       title={toLight ? 'Tema claro' : 'Tema escuro'}
     >
@@ -66,7 +66,7 @@ export function MobileNav() {
           to={path}
           end={path === '/'}
           className={({ isActive }) =>
-            `flex flex-col items-center gap-1 px-2 text-[11px] ${isActive ? 'text-brand' : 'text-muted'}`
+            `flex flex-col items-center gap-1 px-2 text-[11px] transition-all duration-200 ease-out active:scale-90 ${isActive ? 'text-brand' : 'text-muted hover:text-fg'}`
           }
         >
           <Icon size={20} />

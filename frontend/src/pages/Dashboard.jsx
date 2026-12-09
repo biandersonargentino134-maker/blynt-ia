@@ -15,7 +15,7 @@ export default function Dashboard() {
   };
 
   return (
-    <section className="mx-auto max-w-6xl">
+      <section className="mx-auto max-w-6xl">
       <PageHeader
         module="Módulo 01"
         title="Mercado"
