@@ -9,6 +9,7 @@ import { CoinGeckoError } from './services/coingecko.js';
 import { SolanaError } from './services/solana.js';
 import { AIError } from './services/ai/errors.js';
 import { SimulationError } from './services/simulate.js';
+import { SwapExecutionError } from './services/swapExecution.js';
 
 const app = express();
 
@@ -28,7 +29,7 @@ app.use((req, res) => {
 // Tratamento centralizado de erros
 // eslint-disable-next-line no-unused-vars
 app.use((err, req, res, next) => {
-  if (err instanceof CoinGeckoError || err instanceof SolanaError || err instanceof AIError || err instanceof SimulationError) {
+  if (err instanceof CoinGeckoError || err instanceof SolanaError || err instanceof AIError || err instanceof SimulationError || err instanceof SwapExecutionError) {
     if (err instanceof CoinGeckoError && err.code === 'UPSTREAM_STATUS') {
       console.error(`[CoinGecko] status ${err.upstreamStatus} — detalhe: ${err.detail}`);
     }

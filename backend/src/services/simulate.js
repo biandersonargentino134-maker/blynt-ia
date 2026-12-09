@@ -13,22 +13,23 @@ export class SimulationError extends Error {
 }
 
 // Mint resolvido do grupo: SOL (wrapped) para o grupo "SOL" nativo, ou o mint do token.
-function resolveMint(group) {
+// Exportado: services/swapExecution.js usa a mesma resolução pro swap real.
+export function resolveMint(group) {
   return group.key === 'SOL' ? JUPITER_SOL_MINT : group.mint;
 }
 
 // Preço USD "fresco" de um mint, só pra converter o valor simulado (em USD) em quantidade de
 // tokens — a cotação real da Jupiter trabalha em unidades do token, não em dólares.
-async function freshPriceUsd(mint, svc) {
+export async function freshPriceUsd(mint, svc) {
   if (mint === JUPITER_SOL_MINT) {
     const { assets } = await svc.getMarkets(['solana']);
     return assets[0]?.priceUsd ?? null;
   }
-  const prices = await svc.getSolanaTokenPrices([mint]);
+  const { prices } = await svc.getSolanaTokenPrices([mint]);
   return prices.get(mint)?.priceUsd ?? null;
 }
 
-function mintDecimals(mint, svc) {
+export function mintDecimals(mint, svc) {
   return mint === JUPITER_SOL_MINT ? Promise.resolve(9) : svc.getTokenMintInfo(mint).then((i) => i.decimals);
 }
 
@@ -62,7 +63,8 @@ async function tryRealQuote({ fromGroup, toGroup, amountUsd }, svc) {
     const quote = await svc.getJupiterQuote({ inputMint, outputMint, amount: rawAmount });
     const inAmountTokens = Number(quote.inAmount) / 10 ** inDecimals;
     const outAmountTokens = Number.isInteger(outDecimals) ? Number(quote.outAmount) / 10 ** outDecimals : null;
-    return { available: true, quote: { ...quote, inAmountTokens, outAmountTokens } };
+    const { raw, ...displayQuote } = quote; // "raw" é interno (só pro swap real); não vai na cotação exibida
+    return { available: true, quote: { ...displayQuote, inAmountTokens, outAmountTokens } };
   } catch (err) {
     if (err instanceof JupiterError) return { available: false, reason: err.code };
     return { available: false, reason: 'UPSTREAM_ERROR' };
@@ -115,14 +117,7 @@ function topConcentration(groups) {
   return { key: sorted[0].key, symbol: sorted[0].symbol, pct: round((sorted[0].valueUsd / total) * 100, 2) };
 }
 
-// Simula trocar `percent`% do valor do ativo `from` pelo ativo `to`, sem nenhuma transação real,
-// e recalcula concentração, HHI e alertas de risco antes e depois.
-// `from`/`to`: 'SOL' ou o mint de um token já presente na carteira. `to` também pode ser um ID
-// da CoinGecko (ex.: "usd-coin") para simular entrar num ativo que a carteira ainda não tem —
-// nesse caso buscamos os dados de mercado dele para a comparação de risco ficar completa.
-export async function simulateSwap(portfolio, { from, to, percent, realQuote = false }, deps = {}) {
-  const svc = { getMarkets, getSolanaTokenPrices, getTokenMintInfo, getJupiterQuote, ...deps };
-
+export function validateSwapArgs({ from, to, percent }) {
   if (typeof from !== 'string' || !from.trim()) {
     throw new SimulationError('"from" é obrigatório (use "SOL" ou o endereço de um mint da carteira).', { code: 'INVALID_FROM' });
   }
@@ -132,7 +127,12 @@ export async function simulateSwap(portfolio, { from, to, percent, realQuote = f
   if (!(typeof percent === 'number' && Number.isFinite(percent) && percent > 0 && percent <= 100)) {
     throw new SimulationError('"percent" deve ser um número entre 1 e 100.', { code: 'INVALID_PERCENT' });
   }
+}
 
+// Resolve os grupos de origem/destino e o valor em USD da troca — usado tanto pela simulação
+// hipotética quanto pela preparação do swap real (services/swapExecution.js), pra garantir que os
+// dois concordem exatamente sobre "o que está sendo trocado".
+export async function resolveSwapGroups(portfolio, { from, to, percent }, svc) {
   const beforeGroups = groupPositions(portfolio.positions);
   const fromGroup = findGroup(beforeGroups, from);
   if (!fromGroup) {
@@ -159,6 +159,19 @@ export async function simulateSwap(portfolio, { from, to, percent, realQuote = f
   }
 
   const amountUsd = round((fromGroup.valueUsd * percent) / 100, 4);
+  return { beforeGroups, fromGroup, toGroup, toIsNew, amountUsd };
+}
+
+// Simula trocar `percent`% do valor do ativo `from` pelo ativo `to`, sem nenhuma transação real,
+// e recalcula concentração, HHI e alertas de risco antes e depois.
+// `from`/`to`: 'SOL' ou o mint de um token já presente na carteira. `to` também pode ser um ID
+// da CoinGecko (ex.: "usd-coin") para simular entrar num ativo que a carteira ainda não tem —
+// nesse caso buscamos os dados de mercado dele para a comparação de risco ficar completa.
+export async function simulateSwap(portfolio, { from, to, percent, realQuote = false }, deps = {}) {
+  const svc = { getMarkets, getSolanaTokenPrices, getTokenMintInfo, getJupiterQuote, ...deps };
+
+  validateSwapArgs({ from, to, percent });
+  const { beforeGroups, fromGroup, toGroup, toIsNew, amountUsd } = await resolveSwapGroups(portfolio, { from, to, percent }, svc);
   const afterGroups = beforeGroups
     .map((g) => (g.key === fromGroup.key ? { ...g, valueUsd: round(g.valueUsd - amountUsd, 4) } : g))
     .filter((g) => g.key !== fromGroup.key || g.valueUsd > 1e-6);

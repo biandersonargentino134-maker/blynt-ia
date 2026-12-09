@@ -9,6 +9,7 @@ import { SEVERITY } from '../components/AlertCard.jsx';
 import SimulatorCard from '../components/SimulatorCard.jsx';
 import ActivityCard from '../components/ActivityCard.jsx';
 import AddressBar from '../components/AddressBar.jsx';
+import DevnetSignTest from '../components/DevnetSignTest.jsx';
 import { formatUsd, formatPct, formatAmount, shortAddress, formatTime } from '../utils/format.js';
 
 const INITIAL_ROWS = 15;
@@ -206,6 +207,8 @@ export default function Wallet() {
           <ActivityCard address={data.address} />
         </>
       )}
+
+      <DevnetSignTest />
     </section>
   );
 }

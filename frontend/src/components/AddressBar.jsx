@@ -76,7 +76,7 @@ export default function AddressBar() {
       </form>
       {error && <p className="mt-2 text-sm text-down" role="alert">{error}</p>}
       <p className="mt-2 text-xs text-muted">
-        Somente leitura: o Blynt IA usa apenas o endereço público. Nenhuma assinatura ou transação é solicitada.
+        Conectar aqui é somente leitura: só o endereço público é usado. Assinatura só é pedida se você mesmo decidir executar um swap real (telas específicas, com confirmação e aviso antes).
       </p>
     </Card>
   );

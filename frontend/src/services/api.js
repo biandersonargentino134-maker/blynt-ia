@@ -75,6 +75,10 @@ export const askAgent = ({ message, address, history }, options) =>
 export const simulateSwap = (address, { from, to, percent, realQuote }, options) =>
   apiPost(`/api/wallet/${address}/simulate-swap`, { from, to, percent, realQuote }, options);
 
+// Monta (não assina) a transação de um swap REAL via Jupiter — quem assina é a Phantom, no frontend.
+export const prepareRealSwap = (address, { from, to, percent }, options) =>
+  apiPost(`/api/wallet/${address}/prepare-real-swap`, { from, to, percent }, options);
+
 // alert: o alerta estruturado (título, descrição, indicador, valor, limiar, critério etc.).
 export const explainAlert = (alert, options) =>
   apiPost('/api/ai/explain-alert', { alert }, options);

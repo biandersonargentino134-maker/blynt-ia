@@ -1,6 +1,8 @@
-// Cotação REAL de swap (preço de mercado agregando DEXes da Solana), via Jupiter — complementa o
-// simulador hipotético de `simulate.js`, que só compara valores em USD. Usada só pra enriquecer a
-// simulação com "o que a Jupiter cotaria agora"; nunca monta, assina nem envia nenhuma transação.
+// Integração com a Jupiter (preço real de swap, agregando DEXes da Solana).
+// `getJupiterQuote` só cota (usado pra enriquecer o simulador hipotético de `simulate.js` com
+// "o que a Jupiter cotaria agora"). `getJupiterSwapTransaction` monta uma transação de swap REAL,
+// mas devolve ela sem assinar — quem assina e envia é sempre a carteira do usuário (Phantom), via
+// `services/swapExecution.js`; este backend nunca guarda chave nem assina nada.
 const BASE_URL = process.env.JUPITER_BASE_URL || 'https://lite-api.jup.ag/swap/v1';
 const TIMEOUT_MS = 8000;
 const CACHE_TTL_MS = 10 * 1000; // cotação muda rápido; cache curto só evita duplicar chamadas idênticas em sequência
@@ -79,7 +81,55 @@ export async function getJupiterQuote({ inputMint, outputMint, amount, slippageB
       : [],
     contextSlot: data.contextSlot ?? null,
     fetchedAt: new Date().toISOString(),
+    raw: data, // resposta completa e crua da Jupiter — exigida (inteira, sem normalizar) por getJupiterSwapTransaction
   };
   cache.set(key, { at: Date.now(), value });
   return { ...value, cached: false };
+}
+
+// Monta (mas NÃO assina) a transação de swap real pra uma cotação já obtida. `quoteResponse` deve
+// ser o campo `raw` de uma chamada recente a getJupiterQuote (a Jupiter exige a cotação exata, não
+// um resumo). Devolve a transação serializada em base64, pronta pra ser assinada pela carteira do
+// próprio usuário (nunca por este backend).
+export async function getJupiterSwapTransaction({ quoteResponse, userPublicKey, priorityFeeLamports }) {
+  const url = `${BASE_URL}/swap`;
+  const headers = { 'Content-Type': 'application/json' };
+  if (process.env.JUPITER_API_KEY) headers['x-api-key'] = process.env.JUPITER_API_KEY;
+
+  const body = {
+    quoteResponse, userPublicKey,
+    wrapAndUnwrapSol: true,
+    dynamicComputeUnitLimit: true,
+    prioritizationFeeLamports: priorityFeeLamports ?? 'auto',
+  };
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  let res;
+  try {
+    res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body), signal: controller.signal });
+  } catch (err) {
+    if (err.name === 'AbortError') throw new JupiterError('A Jupiter demorou demais para responder.', { code: 'TIMEOUT' });
+    throw new JupiterError('Não foi possível conectar à API da Jupiter.', { code: 'NETWORK' });
+  } finally {
+    clearTimeout(timer);
+  }
+
+  if (res.status === 429) throw new JupiterError('Limite de requisições da Jupiter atingido. Tente novamente em instantes.', { status: 429, code: 'RATE_LIMITED' });
+  if (!res.ok) {
+    let detail = '';
+    try { detail = (await res.text()).slice(0, 300); } catch { /* ignora */ }
+    throw new JupiterError(`A Jupiter não conseguiu montar a transação de swap (erro ${res.status}).`, { code: 'UPSTREAM_STATUS', detail });
+  }
+
+  const data = await res.json();
+  if (!data || typeof data.swapTransaction !== 'string') {
+    throw new JupiterError('Resposta inesperada da Jupiter ao montar a transação.', { code: 'BAD_RESPONSE' });
+  }
+
+  return {
+    swapTransactionBase64: data.swapTransaction,
+    lastValidBlockHeight: data.lastValidBlockHeight ?? null,
+    prioritizationFeeLamports: data.prioritizationFeeLamports ?? null,
+  };
 }

@@ -117,6 +117,9 @@ globalThis.fetch = async (url, opts) => {
   if (u.includes('jup.ag/swap/v1/quote')) {
     return jupiterHandler(u);
   }
+  if (u.includes('jup.ag/swap/v1/swap')) {
+    return jupiterSwapHandler(JSON.parse(opts.body));
+  }
   return realFetch(url, opts);
 };
 
@@ -132,8 +135,13 @@ const okCg = (u) => {
 };
 
 let jupiterHandler = () => new Response(JSON.stringify({ error: 'não configurado neste teste' }), { status: 404 });
+let jupiterSwapHandler = () => new Response(JSON.stringify({ error: 'não configurado neste teste' }), { status: 404 });
 
-beforeEach(() => { clearCg(); clearSol(); clearJup(); cgUrls.length = 0; cgHandler = okCg; jupiterHandler = () => new Response(JSON.stringify({ error: 'não configurado' }), { status: 404 }); });
+beforeEach(() => {
+  clearCg(); clearSol(); clearJup(); cgUrls.length = 0; cgHandler = okCg;
+  jupiterHandler = () => new Response(JSON.stringify({ error: 'não configurado' }), { status: 404 });
+  jupiterSwapHandler = () => new Response(JSON.stringify({ error: 'não configurado' }), { status: 404 });
+});
 after(() => server.close());
 
 test('rota /portfolio: valor, ranking, sem preço, NFT ignorado e chave com caixa diferente', async () => {
@@ -256,6 +264,65 @@ test('rota /simulate-swap: corpo inválido retorna 400 com o código do erro', a
 test('rota /simulate-swap: endereço inválido retorna 400 sem consultar nada', async () => {
   const r = await realFetch(`${base}/api/wallet/abc/simulate-swap`, {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ from: 'SOL', to: 'MintX', percent: 10 }),
+  });
+  assert.equal(r.status, 400);
+});
+
+// ---------- rota /prepare-real-swap ----------
+const postPrepareReal = (body) => realFetch(`${base}/api/wallet/${ADDR}/prepare-real-swap`, {
+  method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+});
+
+test('rota /prepare-real-swap: monta a transação dentro do limite (não assina nada)', async () => {
+  jupiterHandler = (u) => {
+    const parsed = new URL(u);
+    return new Response(JSON.stringify({
+      inputMint: parsed.searchParams.get('inputMint'), outputMint: parsed.searchParams.get('outputMint'),
+      inAmount: parsed.searchParams.get('amount'), outAmount: '19000000', otherAmountThreshold: '18900000',
+      priceImpactPct: '0.001', slippageBps: 50, routePlan: [{ swapInfo: { label: 'Raydium' }, percent: 100 }], contextSlot: 42,
+    }));
+  };
+  let swapBody = null;
+  jupiterSwapHandler = (body) => {
+    swapBody = body;
+    return new Response(JSON.stringify({ swapTransaction: 'QkFTRTY0', lastValidBlockHeight: 777 }));
+  };
+  // carteira do teste: 2 SOL a 100 USD = 200 USD; 10% = 20 USD, abaixo do teto padrão (50)
+  const r = await postPrepareReal({ from: 'SOL', to: 'MintX', percent: 10 });
+  const j = await r.json();
+  assert.equal(r.status, 200);
+  assert.equal(j.source, 'blynt-swap-execution');
+  assert.equal(j.amountUsd, 20);
+  assert.equal(j.to.mint, 'MintX');
+  assert.equal(j.swapTransactionBase64, 'QkFTRTY0');
+  assert.equal(j.lastValidBlockHeight, 777);
+  assert.equal(swapBody.userPublicKey, ADDR);
+});
+
+test('rota /prepare-real-swap: acima do teto de valor retorna 400 AMOUNT_OVER_LIMIT', async () => {
+  // 50% de 200 USD = 100 USD, acima do teto padrão (50)
+  const r = await postPrepareReal({ from: 'SOL', to: 'MintX', percent: 50 });
+  const j = await r.json();
+  assert.equal(r.status, 400);
+  assert.equal(j.code, 'AMOUNT_OVER_LIMIT');
+});
+
+test('rota /prepare-real-swap: destino sem mint (só CoinGecko) retorna 400 NO_MINT_FOR_TO', async () => {
+  cgHandler = (u) => {
+    if (u.includes('/coins/markets') && u.includes('ids=usd-coin')) {
+      return { body: [{ id: 'usd-coin', symbol: 'usdc', name: 'USD Coin', current_price: 1, price_change_percentage_24h_in_currency: 0 }] };
+    }
+    return okCg(u);
+  };
+  const r = await postPrepareReal({ from: 'SOL', to: 'usd-coin', percent: 5 });
+  const j = await r.json();
+  assert.equal(r.status, 400);
+  assert.equal(j.code, 'NO_MINT_FOR_TO');
+});
+
+test('rota /prepare-real-swap: endereço inválido retorna 400 sem consultar nada', async () => {
+  const r = await realFetch(`${base}/api/wallet/abc/prepare-real-swap`, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ from: 'SOL', to: 'MintX', percent: 5 }),
   });
   assert.equal(r.status, 400);
 });

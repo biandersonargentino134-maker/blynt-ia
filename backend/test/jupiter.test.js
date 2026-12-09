@@ -1,6 +1,6 @@
 import { test, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { getJupiterQuote, JupiterError, clearCache } from '../src/services/jupiter.js';
+import { getJupiterQuote, getJupiterSwapTransaction, JupiterError, clearCache } from '../src/services/jupiter.js';
 
 const realFetch = globalThis.fetch;
 let handler;
@@ -85,5 +85,54 @@ test('getJupiterQuote: resposta inesperada (sem outAmount) vira JupiterError BAD
   await assert.rejects(
     () => getJupiterQuote({ inputMint: SOL, outputMint: USDC, amount: 1 }),
     (err) => err instanceof JupiterError && err.code === 'BAD_RESPONSE',
+  );
+});
+
+test('getJupiterQuote: inclui a resposta crua em "raw" (exigida depois por getJupiterSwapTransaction)', async () => {
+  const raw = { inputMint: SOL, outputMint: USDC, inAmount: '1', outAmount: '2', routePlan: [] };
+  handler = () => new Response(JSON.stringify(raw));
+  const q = await getJupiterQuote({ inputMint: SOL, outputMint: USDC, amount: 1 });
+  assert.deepEqual(q.raw, raw);
+});
+
+test('getJupiterSwapTransaction: sucesso, envia POST com quoteResponse e userPublicKey', async () => {
+  let seenUrl, seenOpts;
+  handler = (u, opts) => {
+    seenUrl = u; seenOpts = opts;
+    return new Response(JSON.stringify({ swapTransaction: 'QkFTRTY0', lastValidBlockHeight: 42 }));
+  };
+  const quoteResponse = { inputMint: SOL, outputMint: USDC, outAmount: '2' };
+  const r = await getJupiterSwapTransaction({ quoteResponse, userPublicKey: 'minhaChavePublica' });
+  assert.equal(seenUrl, 'https://lite-api.jup.ag/swap/v1/swap');
+  assert.equal(seenOpts.method, 'POST');
+  const body = JSON.parse(seenOpts.body);
+  assert.deepEqual(body.quoteResponse, quoteResponse);
+  assert.equal(body.userPublicKey, 'minhaChavePublica');
+  assert.equal(body.wrapAndUnwrapSol, true);
+  assert.equal(r.swapTransactionBase64, 'QkFTRTY0');
+  assert.equal(r.lastValidBlockHeight, 42);
+});
+
+test('getJupiterSwapTransaction: erro HTTP vira JupiterError UPSTREAM_STATUS', async () => {
+  handler = () => new Response('falhou', { status: 400 });
+  await assert.rejects(
+    () => getJupiterSwapTransaction({ quoteResponse: {}, userPublicKey: 'x' }),
+    (err) => err instanceof JupiterError && err.code === 'UPSTREAM_STATUS',
+  );
+});
+
+test('getJupiterSwapTransaction: resposta sem swapTransaction vira JupiterError BAD_RESPONSE', async () => {
+  handler = () => new Response(JSON.stringify({ foo: 'bar' }));
+  await assert.rejects(
+    () => getJupiterSwapTransaction({ quoteResponse: {}, userPublicKey: 'x' }),
+    (err) => err instanceof JupiterError && err.code === 'BAD_RESPONSE',
+  );
+});
+
+test('getJupiterSwapTransaction: falha de rede vira JupiterError NETWORK', async () => {
+  handler = () => { throw new Error('boom'); };
+  await assert.rejects(
+    () => getJupiterSwapTransaction({ quoteResponse: {}, userPublicKey: 'x' }),
+    (err) => err instanceof JupiterError && err.code === 'NETWORK',
   );
 });
