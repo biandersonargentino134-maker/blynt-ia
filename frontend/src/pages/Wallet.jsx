@@ -105,7 +105,7 @@ export default function Wallet() {
                   <span className="text-muted">em 24h (estimativa), só ativos com preço. Atualizado às {formatTime(data.fetchedAt)}.</span>
                 </p>
               </div>
-              <dl className="grid grid-cols-3 gap-6 text-sm md:gap-10">
+              <dl className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-3 sm:gap-6 md:gap-10">
                 <div>
                   <dt className="text-muted">Ativos com preço</dt>
                   <dd className="font-display mt-1 text-2xl font-semibold">{data.totals.pricedAssets}</dd>

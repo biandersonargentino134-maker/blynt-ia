@@ -78,7 +78,7 @@ export function ChangeBars({ items, title }) {
           const w = (Math.abs(i.value) / max) * 50;
           const pos = i.value >= 0;
           return (
-            <li key={i.label} className="grid grid-cols-[4rem_1fr_4.5rem] items-center gap-2 text-sm" title={`${i.label}: ${formatPct(i.value, 2, { sign: true })}`}>
+            <li key={i.label} className="grid grid-cols-[4rem_1fr_4.5rem] items-center gap-2 text-sm">
               <span className="truncate text-xs font-semibold uppercase">{i.label}</span>
               <div className="relative h-3.5">
                 <div className="absolute left-1/2 top-[-3px] bottom-[-3px] w-px bg-line" />

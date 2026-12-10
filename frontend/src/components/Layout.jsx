@@ -23,7 +23,7 @@ export default function Layout() {
         </div>
       </header>
       <MarketSpectrum />
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 pb-24 md:px-8 md:pb-12">
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 pb-24 md:px-8 lg:pb-12">
         {/* key no pathname: remonta esse div a cada navegação, pra tocar a animação de entrada
             uma vez por página — um único momento orquestrado, não um fade por seção/card. */}
         <div key={location.pathname} className="page-enter">

@@ -34,17 +34,20 @@ export function ThemeToggle() {
   );
 }
 
-// Abas de navegação no topo (telas médias e grandes).
+// Abas de navegação no topo (telas grandes). Troca pra `lg` (não `md`): com as 7 abas + logo +
+// ícones da direita, a faixa média (tablet/notebook com janela estreita) não tem espaço de sobra
+// e os itens ficavam espremidos/estourando — em telas assim agora usamos a barra inferior, que
+// rola horizontalmente em vez de quebrar.
 export function TopNav() {
   return (
-    <nav className="hidden items-stretch gap-1 self-stretch md:flex" aria-label="Seções">
+    <nav className="hidden items-stretch gap-1 self-stretch lg:flex" aria-label="Seções">
       {navItems.map(({ path, label }) => (
         <NavLink
           key={path}
           to={path}
           end={path === '/'}
           className={({ isActive }) =>
-            `flex items-center border-b-2 px-3 text-sm font-medium transition-colors ${
+            `flex items-center whitespace-nowrap border-b-2 px-3 text-sm font-medium transition-colors ${
               isActive ? 'border-brand text-fg' : 'border-transparent text-muted hover:text-fg'
             }`
           }
@@ -56,20 +59,26 @@ export function TopNav() {
   );
 }
 
-// Barra inferior no celular.
+// Barra inferior (celular e telas médias, abaixo de `lg`). Rola horizontalmente em vez de
+// espremer/quebrar os rótulos quando não cabem todos os 7 itens de uma vez (ex.: telefones
+// estreitos) — por isso `overflow-x-auto` + `shrink-0` em cada item, com a barra de rolagem
+// escondida visualmente (continua funcionando por toque/arraste).
 export function MobileNav() {
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-20 flex justify-around border-t border-line bg-surface/95 py-2 backdrop-blur md:hidden" aria-label="Seções">
+    <nav
+      className="fixed inset-x-0 bottom-0 z-20 flex gap-1 overflow-x-auto border-t border-line bg-surface/95 px-1 py-2 backdrop-blur [scrollbar-width:none] lg:hidden [&::-webkit-scrollbar]:hidden"
+      aria-label="Seções"
+    >
       {navItems.map(({ path, label, icon: Icon }) => (
         <NavLink
           key={path}
           to={path}
           end={path === '/'}
           className={({ isActive }) =>
-            `flex flex-col items-center gap-1 px-2 text-[11px] transition-all duration-200 ease-out active:scale-90 ${isActive ? 'text-brand' : 'text-muted hover:text-fg'}`
+            `flex shrink-0 flex-col items-center gap-1 whitespace-nowrap px-2 text-[11px] transition-all duration-200 ease-out active:scale-90 ${isActive ? 'text-brand' : 'text-muted hover:text-fg'}`
           }
         >
-          <Icon size={20} />
+          <Icon size={18} />
           {label}
         </NavLink>
       ))}
