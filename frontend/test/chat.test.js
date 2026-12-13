@@ -32,7 +32,8 @@ test('buildHistory descarta a pergunta que terminou em erro', () => {
 test('describeAgentError traduz os casos comuns', () => {
   assert.match(describeAgentError({ code: 'AI_NOT_CONFIGURED' }), /GEMINI_API_KEY/);
   assert.equal(describeAgentError({ code: 'AGENT_RATE_LIMIT', message: 'Aguarde um minuto.' }), 'Aguarde um minuto.');
-  assert.match(describeAgentError(null), /resposta do agente/);
+  // Idioma padrão do projeto é inglês (i18n) — a mensagem genérica vem traduzida.
+  assert.match(describeAgentError(null), /response from the agent/);
 });
 
 test('parseInline: negrito, código e texto', () => {

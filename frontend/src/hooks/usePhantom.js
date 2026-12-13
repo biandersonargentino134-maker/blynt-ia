@@ -3,6 +3,9 @@
 // aciona uma ação explícita na interface (teste na devnet, ou execução real de um swap na mainnet) —
 // nunca automaticamente.
 import { Connection, PublicKey, SystemProgram, TransactionMessage, VersionedTransaction, clusterApiUrl } from '@solana/web3.js';
+// Hook puro (sem componente React), então usa a instância i18next diretamente em vez do hook
+// useTranslation — t() aqui reflete sempre o idioma selecionado no momento em que o erro ocorre.
+import i18n from '../i18n/index.js';
 
 export function getPhantomProvider() {
   if (typeof window === 'undefined') return null;
@@ -12,22 +15,22 @@ export function getPhantomProvider() {
 
 export async function connectPhantom() {
   const provider = getPhantomProvider();
-  if (!provider) throw new Error('Phantom não detectada neste navegador. Instale a extensão ou cole o endereço manualmente.');
+  if (!provider) throw new Error(i18n.t('phantom.notDetected'));
   try {
     const resp = await provider.connect();
     return (resp?.publicKey ?? provider.publicKey).toString();
   } catch (err) {
-    if (err?.code === 4001) throw new Error('Conexão recusada na Phantom.');
-    throw new Error('Não foi possível conectar à Phantom.');
+    if (err?.code === 4001) throw new Error(i18n.t('phantom.connectionRefused'));
+    throw new Error(i18n.t('phantom.couldNotConnect'));
   }
 }
 
 function explainSignError(err) {
   // eslint-disable-next-line no-console
   console.error('[Phantom] erro ao assinar/enviar:', err); // erro completo (com stack) pra depuração
-  if (err?.code === 4001) return new Error('Você cancelou a assinatura na Phantom.');
+  if (err?.code === 4001) return new Error(i18n.t('phantom.signatureCancelled'));
   if (err?.message) return new Error(err.message);
-  return new Error('Não foi possível assinar/enviar a transação na Phantom.');
+  return new Error(i18n.t('phantom.couldNotSign'));
 }
 
 // Conecta (ou confirma a conexão já ativa) e garante que a chave pública conectada é exatamente
@@ -35,10 +38,13 @@ function explainSignError(err) {
 // analisada tinha, então só essa mesma carteira (na Phantom) pode assiná-la.
 async function connectAndCheckAddress(expectedAddress) {
   const provider = getPhantomProvider();
-  if (!provider) throw new Error('Phantom não detectada neste navegador.');
+  if (!provider) throw new Error(i18n.t('phantom.notDetectedShort'));
   const pk = await connectPhantom();
   if (expectedAddress && pk !== expectedAddress) {
-    throw new Error(`A carteira conectada na Phantom (${pk.slice(0, 4)}…${pk.slice(-4)}) é diferente da carteira analisada (${expectedAddress.slice(0, 4)}…${expectedAddress.slice(-4)}). Conecte a Phantom com o mesmo endereço antes de assinar.`);
+    throw new Error(i18n.t('phantom.differentWallet', {
+      connected: `${pk.slice(0, 4)}…${pk.slice(-4)}`,
+      expected: `${expectedAddress.slice(0, 4)}…${expectedAddress.slice(-4)}`,
+    }));
   }
   return { provider, publicKey: pk };
 }
@@ -75,7 +81,7 @@ export async function requestDevnetAirdrop() {
     const lamports = await connection.getBalance(owner);
     return { address: publicKey, solBalance: lamports / 1e9 };
   } catch {
-    throw new Error('Não foi possível pedir SOL de teste agora (a torneira da devnet tem limite de uso). Tente de novo em alguns minutos.');
+    throw new Error(i18n.t('phantom.airdropFailed'));
   }
 }
 
@@ -109,7 +115,7 @@ export async function runDevnetSignTest() {
     const status = await connection.getSignatureStatus(signature, { searchTransactionHistory: true });
     const landed = status?.value && !status.value.err && ['confirmed', 'finalized'].includes(status.value.confirmationStatus);
     if (!landed) {
-      throw new Error('A transação expirou antes de confirmar (demorou demais pra aprovar na Phantom, ou a rede de teste está lenta). Tente de novo, aprovando assim que o popup abrir.');
+      throw new Error(i18n.t('phantom.txExpired'));
     }
   }
   return { signature, explorerUrl: DEVNET_EXPLORER(signature) };

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Card, BUTTON_SECONDARY } from './ui.jsx';
 import { connectPhantom, requestDevnetAirdrop, runDevnetSignTest } from '../hooks/usePhantom.js';
 
@@ -6,6 +7,7 @@ import { connectPhantom, requestDevnetAirdrop, runDevnetSignTest } from '../hook
 // verdade (na devnet, com SOL de teste). A Jupiter não tem liquidez na devnet, então isso não testa
 // o swap em si — só o mecanismo de assinatura, que é o mesmo usado depois pelo swap real na mainnet.
 export default function DevnetSignTest() {
+  const { t } = useTranslation();
   const [airdrop, setAirdrop] = useState({ loading: false, error: null, result: null, address: null });
   const [sign, setSign] = useState({ loading: false, error: null, result: null });
 
@@ -33,17 +35,15 @@ export default function DevnetSignTest() {
 
   return (
     <Card className="mt-10 p-6">
-      <h2 className="text-xl font-semibold">Testar assinatura (devnet, sem risco)</h2>
-      <p className="mt-1 max-w-[62ch] text-sm text-muted">
-        Testa se a Phantom consegue assinar e enviar uma transação de verdade, usando a rede de teste da Solana (devnet) e SOL sem valor real. Não usa a carteira que você está analisando — conecta a Phantom separadamente.
-      </p>
+      <h2 className="text-xl font-semibold">{t('devnetTest.title')}</h2>
+      <p className="mt-1 max-w-[62ch] text-sm text-muted">{t('devnetTest.description')}</p>
 
       <div className="mt-4 flex flex-wrap gap-3">
         <button type="button" onClick={onAirdrop} disabled={airdrop.loading} className={BUTTON_SECONDARY}>
-          {airdrop.loading ? 'Pedindo…' : '1. Pedir 1 SOL de teste (devnet)'}
+          {airdrop.loading ? t('devnetTest.requesting') : t('devnetTest.step1')}
         </button>
         <button type="button" onClick={onSign} disabled={sign.loading} className={BUTTON_SECONDARY}>
-          {sign.loading ? 'Aguardando a Phantom…' : '2. Assinar e enviar uma transação de teste'}
+          {sign.loading ? t('realSwap.waitingPhantom') : t('devnetTest.step2')}
         </button>
       </div>
 
@@ -52,31 +52,31 @@ export default function DevnetSignTest() {
           <p>{airdrop.error.message}</p>
           {airdrop.address && (
             <p className="mt-1 text-muted">
-              Alternativa: abra a{' '}
+              {t('devnetTest.alternative')}{' '}
               <a
                 href={`https://faucet.solana.com/?address=${airdrop.address}&amount=1`}
                 target="_blank" rel="noopener noreferrer"
                 className="font-medium text-brand hover:underline"
               >
-                torneira oficial da devnet
+                {t('devnetTest.officialFaucet')}
               </a>{' '}
-              e peça o SOL de teste lá direto pra {airdrop.address.slice(0, 4)}…{airdrop.address.slice(-4)}, depois volte e clique em "2".
+              {t('devnetTest.faucetHint', { address: `${airdrop.address.slice(0, 4)}…${airdrop.address.slice(-4)}` })}
             </p>
           )}
         </div>
       )}
       {airdrop.result && (
         <p className="mt-2 text-sm text-up">
-          Recebido. Saldo na devnet de {airdrop.result.address.slice(0, 4)}…{airdrop.result.address.slice(-4)}: {airdrop.result.solBalance} SOL (teste).
+          {t('devnetTest.received', { address: `${airdrop.result.address.slice(0, 4)}…${airdrop.result.address.slice(-4)}`, balance: airdrop.result.solBalance })}
         </p>
       )}
 
       {sign.error && <p className="mt-2 text-sm text-down">{sign.error.message}</p>}
       {sign.result && (
         <div className="mt-2 text-sm text-up">
-          <p>Assinada e confirmada na devnet.</p>
+          <p>{t('devnetTest.signedAndConfirmed')}</p>
           <a href={sign.result.explorerUrl} target="_blank" rel="noopener noreferrer" className="font-medium text-brand hover:underline">
-            Ver no Solana Explorer (devnet)
+            {t('devnetTest.viewOnExplorerDevnet')}
           </a>
         </div>
       )}

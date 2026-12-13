@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { TriangleAlert } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { prepareRealSwap, ApiError } from '../services/api.js';
 import { signAndSendRealSwap } from '../hooks/usePhantom.js';
+import { translateApiError } from '../utils/errors.js';
 import { formatUsd } from '../utils/format.js';
 import { BUTTON_PRIMARY } from './ui.jsx';
 
@@ -15,6 +17,7 @@ function tokenAmountFmt(n) {
 // monta a transação; quem assina e envia é a Phantom do próprio usuário (precisa ser a mesma
 // carteira que está sendo analisada).
 export default function RealSwapExecutor({ address, from, to, percent, fromSymbol, toSymbol }) {
+  const { t } = useTranslation();
   // step: 'idle' | 'preparing' | 'confirm' | 'signing' | 'done'
   const [step, setStep] = useState('idle');
   const [prepared, setPrepared] = useState(null);
@@ -30,7 +33,7 @@ export default function RealSwapExecutor({ address, from, to, percent, fromSymbo
       setPrepared(data);
       setStep('confirm');
     } catch (err) {
-      setError(err instanceof ApiError ? err : new ApiError('Falha inesperada ao preparar o swap real.'));
+      setError(err instanceof ApiError ? err : new ApiError(t('realSwap.prepareFailed')));
       setStep('idle');
     }
   }
@@ -57,30 +60,30 @@ export default function RealSwapExecutor({ address, from, to, percent, fromSymbo
     return (
       <div className="mt-3">
         <button type="button" onClick={startPrepare} className={`${BUTTON_PRIMARY} bg-down text-white hover:brightness-110`}>
-          Executar esse swap de verdade (mainnet)
+          {t('realSwap.executeForReal')}
         </button>
-        {error && <p className="mt-2 text-sm text-down">{error.message}</p>}
+        {error && <p className="mt-2 text-sm text-down">{translateApiError(t, error)}</p>}
       </div>
     );
   }
 
   if (step === 'preparing') {
-    return <p className="mt-3 text-sm text-muted">Montando a transação de swap real na Jupiter…</p>;
+    return <p className="mt-3 text-sm text-muted">{t('realSwap.buildingTransaction')}</p>;
   }
 
   if (step === 'done') {
     return (
       <div className="mt-3 rounded-xl border border-up/40 bg-up/5 p-4">
-        <p className="text-sm font-semibold text-up">Transação enviada</p>
+        <p className="text-sm font-semibold text-up">{t('realSwap.txSent')}</p>
         <p className="mt-1 break-all font-mono text-xs text-muted">{result}</p>
         <a
           href={`https://explorer.solana.com/tx/${result}`}
           target="_blank" rel="noopener noreferrer"
           className="mt-2 inline-block text-sm font-medium text-brand hover:underline"
         >
-          Ver no Solana Explorer
+          {t('activity.viewOnExplorer')}
         </a>
-        <button type="button" onClick={reset} className="mt-3 block text-xs text-muted hover:underline">Fazer outro swap real</button>
+        <button type="button" onClick={reset} className="mt-3 block text-xs text-muted hover:underline">{t('realSwap.doAnother')}</button>
       </div>
     );
   }
@@ -89,32 +92,32 @@ export default function RealSwapExecutor({ address, from, to, percent, fromSymbo
   return (
     <div className="mt-3 rounded-xl border-2 border-down/60 bg-down/5 p-4">
       <p className="flex items-center gap-2 text-sm font-semibold text-down">
-        <TriangleAlert size={16} /> Confirme antes de assinar — isso é IRREVERSÍVEL
+        <TriangleAlert size={16} /> {t('realSwap.confirmBeforeSigning')}
       </p>
       <p className="mt-2 text-sm">
-        Você vai trocar <span className="font-medium">{tokenAmountFmt(prepared.inAmountTokens)} {fromSymbol}</span>{' '}
-        por aproximadamente <span className="font-medium">{tokenAmountFmt(prepared.outAmountTokens)} {toSymbol}</span>{' '}
-        (≈ {formatUsd(prepared.amountUsd)}), na rede principal da Solana, de verdade.
+        {t('realSwap.youWillSwap')} <span className="font-medium">{tokenAmountFmt(prepared.inAmountTokens)} {fromSymbol}</span>{' '}
+        {t('realSwap.forApproximately')} <span className="font-medium">{tokenAmountFmt(prepared.outAmountTokens)} {toSymbol}</span>{' '}
+        {t('realSwap.onMainnet', { value: formatUsd(prepared.amountUsd) })}
       </p>
       <dl className="mt-2 grid grid-cols-2 gap-2 text-xs text-muted sm:grid-cols-3">
-        <div><dt>Teto de segurança</dt><dd className="text-fg">{formatUsd(prepared.maxUsd)} por transação</dd></div>
-        <div><dt>Impacto no preço</dt><dd className="text-fg">{prepared.priceImpactPct !== null ? `${(prepared.priceImpactPct * 100).toFixed(2)}%` : '—'}</dd></div>
-        <div><dt>Rota</dt><dd className="text-fg">{prepared.route?.length ? prepared.route.map((s) => s.dex).filter(Boolean).join(' + ') : '—'}</dd></div>
+        <div><dt>{t('realSwap.safetyCap')}</dt><dd className="text-fg">{t('realSwap.perTransaction', { value: formatUsd(prepared.maxUsd) })}</dd></div>
+        <div><dt>{t('simulator.priceImpact')}</dt><dd className="text-fg">{prepared.priceImpactPct !== null ? `${(prepared.priceImpactPct * 100).toFixed(2)}%` : '—'}</dd></div>
+        <div><dt>{t('simulator.route')}</dt><dd className="text-fg">{prepared.route?.length ? prepared.route.map((s) => s.dex).filter(Boolean).join(' + ') : '—'}</dd></div>
       </dl>
       <p className="mt-2 text-xs text-muted">{prepared.disclaimer}</p>
       <label className="mt-3 flex items-start gap-2 text-sm">
         <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} className="mt-0.5 accent-down" disabled={step === 'signing'} />
-        Entendo que isso usa fundos reais, é irreversível, e nenhuma transação é cancelável depois de assinada.
+        {t('realSwap.ackText')}
       </label>
-      {error && <p className="mt-2 text-sm text-down">{error.message}</p>}
+      {error && <p className="mt-2 text-sm text-down">{translateApiError(t, error)}</p>}
       <div className="mt-3 flex gap-2">
         <button
           type="button" onClick={confirmAndSign} disabled={!ack || step === 'signing'}
           className={`${BUTTON_PRIMARY} bg-down text-white hover:brightness-110 disabled:cursor-not-allowed`}
         >
-          {step === 'signing' ? 'Aguardando a Phantom…' : 'Assinar na Phantom e enviar'}
+          {step === 'signing' ? t('realSwap.waitingPhantom') : t('realSwap.signAndSend')}
         </button>
-        <button type="button" onClick={reset} disabled={step === 'signing'} className="text-sm text-muted hover:underline">Cancelar</button>
+        <button type="button" onClick={reset} disabled={step === 'signing'} className="text-sm text-muted hover:underline">{t('realSwap.cancel')}</button>
       </div>
     </div>
   );

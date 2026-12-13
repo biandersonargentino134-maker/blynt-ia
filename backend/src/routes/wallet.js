@@ -28,13 +28,14 @@ router.get('/:address/portfolio', async (req, res) => {
   res.json({ source: 'blynt-portfolio', ...data });
 });
 
-// GET /api/wallet/:address/risks
+// GET /api/wallet/:address/risks?language=en|pt
 router.get('/:address/risks', async (req, res) => {
   const { address } = req.params;
   if (!isValidAddress(address)) {
     return res.status(400).json({ error: 'Endereço Solana inválido.' });
   }
-  const data = await getWalletRisks(address);
+  const language = req.query.language === 'en' ? 'en' : 'pt';
+  const data = await getWalletRisks(address, language);
   res.json({ source: 'blynt-risk-rules', network: 'mainnet-beta', currency: 'usd', ...data });
 });
 

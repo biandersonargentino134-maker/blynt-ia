@@ -32,11 +32,12 @@ router.get('/prices', async (req, res) => {
   res.json({ source: 'coingecko', currency: 'usd', fetchedAt, cached, data: assets, notFound });
 });
 
-// GET /api/market/risks?ids=bitcoin,solana
+// GET /api/market/risks?ids=bitcoin,solana&language=en|pt
 router.get('/risks', async (req, res) => {
   const ids = resolveIds(req, res);
   if (!ids) return;
-  const data = await getMarketRisks(ids);
+  const language = req.query.language === 'en' ? 'en' : 'pt';
+  const data = await getMarketRisks(ids, language);
   res.json({ source: 'blynt-risk-rules', currency: 'usd', ...data });
 });
 

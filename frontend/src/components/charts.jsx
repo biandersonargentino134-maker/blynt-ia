@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { formatPct, formatUsd } from '../utils/format.js';
 
 // Paleta categórica validada nos dois temas (superfícies #1a0f42 e #ffffff): ordem fixa, nunca reciclada.
@@ -6,14 +7,14 @@ export const SERIES_COLORS = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d
 const OTHER_COLOR = 'var(--color-muted)';
 
 // Agrupa as maiores posições (por valor) e junta o resto em "Outros".
-export function groupForChart(positions, max = SERIES_COLORS.length) {
+export function groupForChart(positions, t, max = SERIES_COLORS.length) {
   const sorted = [...positions].filter((p) => p.valueUsd > 0).sort((a, b) => b.valueUsd - a.valueUsd);
-  const label = (p) => p.symbol ?? `Token ${p.mint.slice(0, 4)}…`;
+  const label = (p) => p.symbol ?? t('charts.unknownToken', { mint: p.mint.slice(0, 4) });
   const head = sorted.slice(0, max).map((p, i) => ({ key: p.mint ?? 'SOL', label: label(p), valueUsd: p.valueUsd, sharePct: p.sharePct, color: SERIES_COLORS[i] }));
   const rest = sorted.slice(max);
   if (rest.length > 0) {
     head.push({
-      key: 'others', label: `Outros (${rest.length})`, valueUsd: rest.reduce((s, p) => s + p.valueUsd, 0),
+      key: 'others', label: t('charts.others', { count: rest.length }), valueUsd: rest.reduce((s, p) => s + p.valueUsd, 0),
       sharePct: rest.reduce((s, p) => s + p.sharePct, 0), color: OTHER_COLOR,
     });
   }
@@ -21,13 +22,14 @@ export function groupForChart(positions, max = SERIES_COLORS.length) {
 }
 
 export function DonutChart({ slices, centerLabel, centerValue }) {
+  const { t } = useTranslation();
   const [active, setActive] = useState(null);
   const R = 70, W = 22, C = 2 * Math.PI * R;
   let offset = 0;
   const shown = active ? slices.find((s) => s.key === active) : null;
   return (
     <div className="flex flex-col items-center gap-8 sm:flex-row">
-      <svg viewBox="0 0 200 200" className="h-44 w-44 shrink-0" role="img" aria-label="Distribuição da carteira por ativo">
+      <svg viewBox="0 0 200 200" className="h-44 w-44 shrink-0" role="img" aria-label={t('charts.walletDistributionAria')}>
         <g transform="rotate(-90 100 100)">
           {slices.map((s) => {
             const len = (s.sharePct / 100) * C;

@@ -1,5 +1,5 @@
 import { Outlet, useLocation } from 'react-router-dom';
-import { Logo, TopNav, MobileNav, ThemeToggle } from './Sidebar.jsx';
+import { Logo, TopNav, MobileNav, ThemeToggle, LanguageToggle } from './Sidebar.jsx';
 import ApiStatus from './ApiStatus.jsx';
 import MonitorBadge from './MonitorBadge.jsx';
 import MarketSpectrum from './MarketSpectrum.jsx';
@@ -18,6 +18,7 @@ export default function Layout() {
           <div className="ml-auto flex items-center gap-2">
             <MonitorBadge />
             <ApiStatus />
+            <LanguageToggle />
             <ThemeToggle />
           </div>
         </div>

@@ -17,13 +17,14 @@ router.get('/radar', async (req, res) => {
   res.json({ source: 'blynt-solana-radar', kind, ...data });
 });
 
-// GET /api/token/:mint/xray
+// GET /api/token/:mint/xray?language=en|pt
 router.get('/:mint/xray', async (req, res) => {
   const { mint } = req.params;
   if (!isValidAddress(mint)) {
     return res.status(400).json({ error: 'Endereço de mint Solana inválido.' });
   }
-  const data = await getTokenXray(mint);
+  const language = req.query.language === 'en' ? 'en' : 'pt';
+  const data = await getTokenXray(mint, language);
   res.json({ source: 'blynt-token-xray', ...data });
 });
 

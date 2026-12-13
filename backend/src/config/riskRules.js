@@ -20,3 +20,6 @@ export const RISK_RULES = {
 
 export const RISK_DISCLAIMER =
   'Indicadores calculados por regras simples sobre dados da CoinGecko e da Solana. Não é recomendação financeira nem previsão de preços.';
+
+export const RISK_DISCLAIMER_EN =
+  'Indicators calculated by simple rules over CoinGecko and Solana data. Not financial advice or a price forecast.';

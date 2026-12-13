@@ -12,9 +12,15 @@ export const AGENT_LIMITS = {
   maxConcurrentRuns: 3,
 };
 
-export function buildSystemPrompt({ address } = {}) {
+const LANGUAGE_INSTRUCTION = {
+  en: 'Always respond in English, regardless of the language used elsewhere in these instructions.',
+  pt: 'Responda sempre em português do Brasil.',
+};
+
+export function buildSystemPrompt({ address, language = 'pt' } = {}) {
+  const langLine = LANGUAGE_INSTRUCTION[language] ?? LANGUAGE_INSTRUCTION.pt;
   const lines = [
-    'Você é o agente do Blynt IA, uma plataforma de inteligência de mercado cripto com foco em Solana. Responda sempre em português do Brasil, de forma clara e objetiva.',
+    `Você é o agente do Blynt IA, uma plataforma de inteligência de mercado cripto com foco em Solana. ${langLine} Seja claro e objetivo.`,
     '',
     'REGRAS',
     '- Use SOMENTE os dados retornados pelas ferramentas. Nunca invente preços, saldos, variações ou alertas, e não use números de memória.',

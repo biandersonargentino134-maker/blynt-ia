@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useAsync } from '../hooks/useAsync.js';
 import { getPrices, getMarketRisks } from '../services/api.js';
 import { PageHeader, Card, Loading, ErrorBox, Change, RefreshButton, Notice } from '../components/ui.jsx';
@@ -6,8 +7,10 @@ import AlertCard, { SeverityBadge } from '../components/AlertCard.jsx';
 import { formatUsd, formatCompactUsd, formatTime } from '../utils/format.js';
 
 export default function Dashboard() {
+  const { t, i18n } = useTranslation();
   const prices = useAsync((signal) => getPrices(null, { signal }), []);
-  const risks = useAsync((signal) => getMarketRisks(null, { signal }), []);
+  // Os textos dos alertas vêm prontos do backend no idioma atual: recarrega ao trocar o idioma.
+  const risks = useAsync((signal) => getMarketRisks(null, { signal }), [i18n.language]);
 
   const reload = () => {
     prices.reload();
@@ -17,12 +20,11 @@ export default function Dashboard() {
   return (
       <section className="mx-auto max-w-6xl">
       <PageHeader
-        module="Módulo 01"
-        title="Mercado"
-        description="Os 8 ativos que o Blynt IA acompanha, com preço, variação, volume e valor de mercado em dólar. Fonte: CoinGecko."
+        title={t('dashboard.title')}
+        description={t('dashboard.description')}
         actions={
           <div className="flex items-center gap-3">
-            {prices.data && <span className="text-xs text-muted">Atualizado às {formatTime(prices.data.fetchedAt)}</span>}
+            {prices.data && <span className="text-xs text-muted">{t('dashboard.updatedAt', { time: formatTime(prices.data.fetchedAt) })}</span>}
             <RefreshButton onClick={reload} loading={prices.loading || risks.loading} />
           </div>
         }
@@ -37,12 +39,12 @@ export default function Dashboard() {
             <thead>
               <tr className="border-b border-line text-left text-sm text-muted">
                 <th className="w-10 py-3 pr-2 font-normal">#</th>
-                <th className="py-3 pr-4 font-normal">Ativo</th>
-                <th className="py-3 pl-4 text-right font-normal">Preço</th>
-                <th className="py-3 pl-4 text-right font-normal">24h</th>
-                <th className="py-3 pl-4 text-right font-normal">7 dias</th>
-                <th className="py-3 pl-4 text-right font-normal">Volume (24h)</th>
-                <th className="py-3 pl-4 text-right font-normal">Valor de mercado</th>
+                <th className="py-3 pr-4 font-normal">{t('dashboard.colAsset')}</th>
+                <th className="py-3 pl-4 text-right font-normal">{t('dashboard.colPrice')}</th>
+                <th className="py-3 pl-4 text-right font-normal">{t('dashboard.col24h')}</th>
+                <th className="py-3 pl-4 text-right font-normal">{t('dashboard.col7d')}</th>
+                <th className="py-3 pl-4 text-right font-normal">{t('dashboard.colVolume')}</th>
+                <th className="py-3 pl-4 text-right font-normal">{t('dashboard.colMarketCap')}</th>
               </tr>
             </thead>
             <tbody>
@@ -69,7 +71,7 @@ export default function Dashboard() {
       )}
       {prices.data && (
         <div className="mt-10 grid gap-4 md:grid-cols-2">
-          {[['change24hPct', 'Variação em 24h'], ['change7dPct', 'Variação em 7 dias']].map(([key, title]) => (
+          {[['change24hPct', t('dashboard.change24hTitle')], ['change7dPct', t('dashboard.change7dTitle')]].map(([key, title]) => (
             <Card key={key} className="p-5">
               <h2 className="mb-4 text-lg font-semibold">{title}</h2>
               <ChangeBars title={title} items={[...prices.data.data].sort((a, b) => (b[key] ?? -Infinity) - (a[key] ?? -Infinity)).map((a) => ({ label: a.symbol, value: a[key] }))} />
@@ -78,18 +80,18 @@ export default function Dashboard() {
         </div>
       )}
       {prices.data?.notFound?.length > 0 && (
-        <p className="mt-2 text-xs text-muted">Não encontrados na CoinGecko: {prices.data.notFound.join(', ')}.</p>
+        <p className="mt-2 text-xs text-muted">{t('dashboard.notFound', { list: prices.data.notFound.join(', ') })}</p>
       )}
 
       <div className="mt-12">
         <div className="mb-4 flex items-center justify-between gap-3">
-          <h2 className="text-2xl font-semibold">Riscos de mercado</h2>
+          <h2 className="text-2xl font-semibold">{t('dashboard.marketRisks')}</h2>
           {risks.data && risks.data.summary.level !== 'none' && <SeverityBadge severity={risks.data.summary.level} />}
         </div>
-        {risks.loading && !risks.data && <Loading label="Calculando riscos…" />}
+        {risks.loading && !risks.data && <Loading label={t('dashboard.calculatingRisks')} />}
         {risks.error && <ErrorBox error={risks.error} onRetry={risks.reload} />}
         {risks.data && risks.data.alerts.length === 0 && (
-          <Notice tone="info">Nenhum alerta pelos critérios atuais para estes ativos nas últimas 24h e 7 dias.</Notice>
+          <Notice tone="info">{t('dashboard.noAlerts')}</Notice>
         )}
         {risks.data && risks.data.alerts.length > 0 && (
           <div className="grid gap-3 md:grid-cols-2">

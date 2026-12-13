@@ -1,8 +1,11 @@
 import { useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Card, Notice, BUTTON_PRIMARY } from './ui.jsx';
 import { SeverityBadge } from './AlertCard.jsx';
 import { simulateSwap, ApiError } from '../services/api.js';
+import { translateApiError } from '../utils/errors.js';
 import { formatUsd, formatPct, shortAddress } from '../utils/format.js';
+import RealSwapExecutor from './RealSwapExecutor.jsx';
 
 // IDs da CoinGecko sugeridos para simular entrar num ativo que a carteira ainda não tem.
 const NEW_ASSET_PRESETS = [
@@ -17,76 +20,64 @@ const NEW_ASSET_PRESETS = [
 function assetKey(p) {
   return p.type === 'SOL' ? 'SOL' : p.mint;
 }
-function assetLabel(p) {
+function assetLabel(p, t) {
   if (p.type === 'SOL') return 'SOL';
-  return p.symbol ?? `Token ${shortAddress(p.mint)}`;
+  return p.symbol ?? t('simulator.tokenShort', { address: shortAddress(p.mint) });
 }
 
 function ConcentrationRow({ data }) {
+  const { t } = useTranslation();
   return (
     <dl className="mt-3 grid grid-cols-2 gap-4">
       <div>
-        <dt className="text-sm text-muted">Maior posição{data.concentration ? ` (${data.concentration.symbol})` : ''}</dt>
+        <dt className="text-sm text-muted">{t('simulator.topPosition')}{data.concentration ? ` (${data.concentration.symbol})` : ''}</dt>
         <dd className="font-display mt-1 text-3xl font-semibold leading-none">{data.concentration ? formatPct(data.concentration.pct, 1) : '—'}</dd>
       </div>
       <div>
-        <dt className="text-sm text-muted">Concentração (HHI)</dt>
+        <dt className="text-sm text-muted">{t('wallet.statConcentration')}</dt>
         <dd className="font-display mt-1 text-3xl font-semibold leading-none">{data.hhi.toLocaleString('pt-BR')}</dd>
       </div>
     </dl>
   );
 }
 
-const REAL_QUOTE_REASONS = {
-  NO_MINT_FOR_FROM: 'Não foi possível identificar o token de origem on-chain.',
-  NO_MINT_FOR_TO: 'O ativo de destino não tem um mint Solana conhecido (só existe como ID da CoinGecko), então não dá pra cotar na Jupiter.',
-  SAME_MINT: 'Origem e destino são o mesmo token on-chain.',
-  ZERO_AMOUNT: 'O valor a trocar ficou zerado.',
-  DECIMALS_UNAVAILABLE: 'Não foi possível ler as casas decimais do token na blockchain agora.',
-  PRICE_UNAVAILABLE: 'Não foi possível obter um preço atual para calcular a quantidade de tokens.',
-  TIMEOUT: 'A Jupiter demorou demais para responder.',
-  NETWORK: 'Não foi possível conectar à Jupiter agora.',
-  RATE_LIMITED: 'Limite de requisições da Jupiter atingido. Tente de novo em instantes.',
-  NO_ROUTE: 'Não há rota de swap entre esses dois ativos na Jupiter agora (pode ser falta de liquidez).',
-  UPSTREAM_STATUS: 'A Jupiter respondeu com erro.',
-  BAD_RESPONSE: 'Resposta inesperada da Jupiter.',
-  UPSTREAM_ERROR: 'Erro inesperado ao consultar a Jupiter.',
-};
-
 function tokenAmountFmt(n) {
   if (typeof n !== 'number' || !Number.isFinite(n)) return '—';
   return n.toLocaleString('pt-BR', { maximumFractionDigits: 6 });
 }
 
-function RealQuoteBlock({ realQuote, fromSymbol, toSymbol }) {
+function RealQuoteBlock({ realQuote, fromSymbol, toSymbol, address, from, to, percent }) {
+  const { t } = useTranslation();
   if (!realQuote) return null;
   if (!realQuote.available) {
     return (
       <div className="mt-4 rounded-xl border border-line bg-surface-2 p-4 text-sm text-muted">
-        <span className="font-medium text-fg">Cotação real (Jupiter): </span>
-        {REAL_QUOTE_REASONS[realQuote.reason] ?? 'Indisponível agora.'}
+        <span className="font-medium text-fg">{t('simulator.realQuoteLabel')} </span>
+        {t(`errors.${realQuote.reason}`, { defaultValue: t('simulator.unavailableNow') })}
       </div>
     );
   }
   const q = realQuote.quote;
   return (
     <div className="mt-4 rounded-xl border border-brand/40 bg-brand/5 p-4">
-      <h3 className="text-sm font-semibold">Cotação real agora (Jupiter)</h3>
+      <h3 className="text-sm font-semibold">{t('simulator.realQuoteNow')}</h3>
       <p className="mt-1 text-sm">
         {tokenAmountFmt(q.inAmountTokens)} {fromSymbol} → <span className="font-medium">{tokenAmountFmt(q.outAmountTokens)} {toSymbol}</span>
       </p>
       <dl className="mt-2 grid grid-cols-2 gap-2 text-xs text-muted sm:grid-cols-3">
-        <div><dt>Impacto no preço</dt><dd className="text-fg">{q.priceImpactPct !== null ? formatPct(q.priceImpactPct * 100, 2) : '—'}</dd></div>
-        <div><dt>Slippage máx.</dt><dd className="text-fg">{(q.slippageBps / 100).toFixed(2)}%</dd></div>
-        <div><dt>Rota</dt><dd className="text-fg">{q.route?.length ? q.route.map((s) => s.dex).filter(Boolean).join(' + ') : '—'}</dd></div>
+        <div><dt>{t('simulator.priceImpact')}</dt><dd className="text-fg">{q.priceImpactPct !== null ? formatPct(q.priceImpactPct * 100, 2) : '—'}</dd></div>
+        <div><dt>{t('simulator.maxSlippage')}</dt><dd className="text-fg">{(q.slippageBps / 100).toFixed(2)}%</dd></div>
+        <div><dt>{t('simulator.route')}</dt><dd className="text-fg">{q.route?.length ? q.route.map((s) => s.dex).filter(Boolean).join(' + ') : '—'}</dd></div>
       </dl>
-      <p className="mt-2 text-xs text-muted">Preço de referência agregando DEXes da Solana no momento da consulta. Não é uma transação nem uma garantia de execução.</p>
+      <p className="mt-2 text-xs text-muted">{t('simulator.referencePriceNote')}</p>
+      <RealSwapExecutor address={address} from={from} to={to} percent={percent} fromSymbol={fromSymbol} toSymbol={toSymbol} />
     </div>
   );
 }
 
 function AlertsMini({ alerts }) {
-  if (alerts.length === 0) return <p className="mt-4 text-sm text-muted">Nenhum alerta pelos critérios atuais.</p>;
+  const { t } = useTranslation();
+  if (alerts.length === 0) return <p className="mt-4 text-sm text-muted">{t('simulator.noAlerts')}</p>;
   return (
     <ul className="mt-4 space-y-2">
       {alerts.map((a) => (
@@ -103,6 +94,7 @@ function AlertsMini({ alerts }) {
 }
 
 export default function SimulatorCard({ address, positions }) {
+  const { t } = useTranslation();
   const sorted = useMemo(() => [...positions].sort((a, b) => b.valueUsd - a.valueUsd), [positions]);
   const [fromKey, setFromKey] = useState(sorted[0] ? assetKey(sorted[0]) : '');
   const [toMode, setToMode] = useState('new'); // 'wallet' | 'new'
@@ -110,7 +102,7 @@ export default function SimulatorCard({ address, positions }) {
   const [toCustomId, setToCustomId] = useState('usd-coin');
   const [percent, setPercent] = useState(30);
   const [realQuote, setRealQuote] = useState(false);
-  const [state, setState] = useState({ loading: false, error: null, data: null });
+  const [state, setState] = useState({ loading: false, error: null, data: null, params: null });
 
   const toWalletOptions = sorted.filter((p) => assetKey(p) !== fromKey);
   const to = toMode === 'wallet' ? toWalletKey || (toWalletOptions[0] ? assetKey(toWalletOptions[0]) : '') : toCustomId.trim().toLowerCase();
@@ -119,11 +111,12 @@ export default function SimulatorCard({ address, positions }) {
     e.preventDefault();
     if (!fromKey || !to) return;
     setState({ loading: true, error: null, data: null });
+    const params = { from: fromKey, to, percent }; // snapshot: a execução real usa exatamente isso, não os campos ao vivo
     try {
-      const data = await simulateSwap(address, { from: fromKey, to, percent, realQuote });
-      setState({ loading: false, error: null, data });
+      const data = await simulateSwap(address, { ...params, realQuote });
+      setState({ loading: false, error: null, data, params });
     } catch (err) {
-      setState({ loading: false, error: err instanceof ApiError ? err : new ApiError('Falha inesperada ao simular.'), data: null });
+      setState({ loading: false, error: err instanceof ApiError ? err : new ApiError(t('simulator.unexpectedFailure')), data: null });
     }
   }
 
@@ -131,34 +124,32 @@ export default function SimulatorCard({ address, positions }) {
 
   return (
     <Card className="mt-10 p-6">
-      <h2 className="text-xl font-semibold">E se eu trocasse?</h2>
-      <p className="mt-1 max-w-[62ch] text-sm text-muted">
-        Simule trocar parte de um ativo por outro e veja como mudariam a concentração e os alertas de risco. Nada é executado: nenhuma transação é feita.
-      </p>
+      <h2 className="text-xl font-semibold">{t('simulator.title')}</h2>
+      <p className="mt-1 max-w-[62ch] text-sm text-muted">{t('simulator.description')}</p>
 
       <form onSubmit={onSubmit} className="mt-4 grid gap-4 md:grid-cols-[1fr_1fr_auto]">
         <label className="text-sm">
-          <span className="mb-1 block text-sm text-muted">Reduzir</span>
+          <span className="mb-1 block text-sm text-muted">{t('simulator.reduce')}</span>
           <select
             value={fromKey}
             onChange={(e) => setFromKey(e.target.value)}
             className="w-full rounded-lg border border-line bg-bg px-3 py-2 text-sm outline-none focus:border-brand"
           >
             {sorted.map((p) => (
-              <option key={assetKey(p)} value={assetKey(p)}>{assetLabel(p)} ({formatUsd(p.valueUsd)})</option>
+              <option key={assetKey(p)} value={assetKey(p)}>{assetLabel(p, t)} ({formatUsd(p.valueUsd)})</option>
             ))}
           </select>
         </label>
 
         <div className="text-sm">
           <span className="mb-1 flex items-center gap-3 text-sm text-muted">
-            Aumentar
+            {t('simulator.increase')}
             <span className="flex gap-0.5 rounded-lg border border-line p-0.5 text-xs">
               <button type="button" onClick={() => setToMode('wallet')} className={`rounded-md px-2 py-0.5 ${toMode === 'wallet' ? 'bg-brand-fill text-brand-ink' : 'hover:text-fg'}`} disabled={toWalletOptions.length === 0}>
-                Já tenho
+                {t('simulator.alreadyHave')}
               </button>
               <button type="button" onClick={() => setToMode('new')} className={`rounded-md px-2 py-0.5 ${toMode === 'new' ? 'bg-brand-fill text-brand-ink' : 'hover:text-fg'}`}>
-                Novo ativo
+                {t('simulator.newAsset')}
               </button>
             </span>
           </span>
@@ -169,7 +160,7 @@ export default function SimulatorCard({ address, positions }) {
               className="w-full rounded-lg border border-line bg-bg px-3 py-2 text-sm outline-none focus:border-brand"
             >
               {toWalletOptions.map((p) => (
-                <option key={assetKey(p)} value={assetKey(p)}>{assetLabel(p)} ({formatUsd(p.valueUsd)})</option>
+                <option key={assetKey(p)} value={assetKey(p)}>{assetLabel(p, t)} ({formatUsd(p.valueUsd)})</option>
               ))}
             </select>
           ) : (
@@ -177,7 +168,7 @@ export default function SimulatorCard({ address, positions }) {
               <input
                 value={toCustomId}
                 onChange={(e) => setToCustomId(e.target.value)}
-                placeholder='ID da CoinGecko, ex.: "usd-coin"'
+                placeholder={t('simulator.customIdPlaceholder')}
                 className="w-full rounded-lg border border-line bg-bg px-3 py-2 text-sm outline-none focus:border-brand"
               />
               <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -195,7 +186,7 @@ export default function SimulatorCard({ address, positions }) {
         </div>
 
         <div className="text-sm md:w-36">
-          <span className="mb-1 block text-sm text-muted">Quanto: <span className="font-semibold text-fg">{percent}%</span></span>
+          <span className="mb-1 block text-sm text-muted">{t('simulator.howMuch')} <span className="font-semibold text-fg">{percent}%</span></span>
           <input
             type="range" min="1" max="100" value={percent}
             onChange={(e) => setPercent(Number(e.target.value))}
@@ -205,38 +196,46 @@ export default function SimulatorCard({ address, positions }) {
             type="submit" disabled={state.loading || !fromKey || !to || fromKey === to}
             className={`${BUTTON_PRIMARY} mt-3 w-full disabled:cursor-not-allowed`}
           >
-            {state.loading ? 'Simulando…' : 'Simular'}
+            {state.loading ? t('simulator.simulating') : t('simulator.simulate')}
           </button>
         </div>
       </form>
 
       <label className="mt-3 flex items-center gap-2 text-xs text-muted">
         <input type="checkbox" checked={realQuote} onChange={(e) => setRealQuote(e.target.checked)} className="accent-brand" />
-        Também buscar a cotação real desse swap agora (via Jupiter, agregando DEXes da Solana)
+        {t('simulator.alsoFetchRealQuote')}
       </label>
 
-      {fromKey === to && <p className="mt-2 text-sm text-warn">O ativo de origem e o de destino não podem ser o mesmo.</p>}
-      {state.error && <div className="mt-4"><Notice>{state.error.message}</Notice></div>}
+      {fromKey === to && <p className="mt-2 text-sm text-warn">{t('errors.SAME_ASSET')}</p>}
+      {state.error && <div className="mt-4"><Notice>{translateApiError(t, state.error)}</Notice></div>}
 
       {state.data && (
         <div className="mt-6 border-t border-line pt-5">
           <p>
-            Trocar <span className="font-medium">{formatPct(state.data.swap.percent, 0)}</span> de{' '}
-            <span className="font-medium">{state.data.swap.from.symbol}</span> ({formatUsd(state.data.swap.amountUsd)}) por{' '}
+            {t('simulator.swapSentence.part1')} <span className="font-medium">{formatPct(state.data.swap.percent, 0)}</span> {t('simulator.swapSentence.part2')}{' '}
+            <span className="font-medium">{state.data.swap.from.symbol}</span> ({formatUsd(state.data.swap.amountUsd)}) {t('simulator.swapSentence.part3')}{' '}
             <span className="font-medium">{state.data.swap.to.symbol}</span>
-            {state.data.swap.to.isNew && <span className="text-xs text-muted"> (ativo novo na carteira)</span>}
+            {state.data.swap.to.isNew && <span className="text-xs text-muted"> {t('simulator.newInWallet')}</span>}
           </p>
 
-          <RealQuoteBlock realQuote={state.data.realQuote} fromSymbol={state.data.swap.from.symbol} toSymbol={state.data.swap.to.symbol} />
+          <RealQuoteBlock
+            realQuote={state.data.realQuote}
+            fromSymbol={state.data.swap.from.symbol}
+            toSymbol={state.data.swap.to.symbol}
+            address={address}
+            from={state.params.from}
+            to={state.params.to}
+            percent={state.params.percent}
+          />
 
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
             <div className="rounded-xl border border-line p-4">
-              <h3 className="text-base font-semibold text-muted">Hoje</h3>
+              <h3 className="text-base font-semibold text-muted">{t('simulator.today')}</h3>
               <ConcentrationRow data={state.data.before} />
               <AlertsMini alerts={state.data.before.alerts} />
             </div>
             <div className="rounded-xl border-2 border-brand/60 bg-brand/5 p-4">
-              <h3 className="text-base font-semibold">Depois da troca (simulado)</h3>
+              <h3 className="text-base font-semibold">{t('simulator.afterSwap')}</h3>
               <ConcentrationRow data={state.data.after} />
               <AlertsMini alerts={state.data.after.alerts} />
             </div>

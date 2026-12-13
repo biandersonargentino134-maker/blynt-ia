@@ -1,11 +1,12 @@
 import { useState, useMemo } from 'react';
 import { Link } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { useWallet } from '../context/WalletContext.jsx';
 import { useAsync } from '../hooks/useAsync.js';
 import { getPortfolio, getWalletRisks } from '../services/api.js';
 import { PageHeader, Card, Loading, ErrorBox, Notice, Change, RefreshButton, CopyButton } from '../components/ui.jsx';
 import { DonutChart, groupForChart } from '../components/charts.jsx';
-import { SEVERITY } from '../components/AlertCard.jsx';
+import { SEVERITY, severityLabel } from '../components/AlertCard.jsx';
 import SimulatorCard from '../components/SimulatorCard.jsx';
 import ActivityCard from '../components/ActivityCard.jsx';
 import AddressBar from '../components/AddressBar.jsx';
@@ -34,18 +35,20 @@ function buildAssetRiskMap(riskAlerts) {
 }
 
 function RiskBadge({ alert }) {
+  const { t } = useTranslation();
   const sev = SEVERITY[alert.severity] ?? SEVERITY.info;
   return (
     <span
       title={alert.title}
       className={`ml-2 inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${sev.cls}`}
     >
-      {sev.label}
+      {severityLabel(t, alert.severity)}
     </span>
   );
 }
 
 function PositionName({ p, riskAlert }) {
+  const { t } = useTranslation();
   const badge = riskAlert && <RiskBadge alert={riskAlert} />;
   if (p.type === 'SOL') return <span className="font-semibold">SOL <span className="ml-1 text-sm font-normal text-muted">Solana</span>{badge}</span>;
   if (p.symbol) return <span className="font-semibold">{p.symbol} <span className="ml-1 text-sm font-normal text-muted">{p.name}</span>{badge}</span>;
@@ -56,9 +59,9 @@ function PositionName({ p, riskAlert }) {
         target="_blank"
         rel="noopener noreferrer"
         className="font-mono text-xs text-muted underline decoration-dotted hover:text-brand"
-        title="Ver token no Solscan"
+        title={t('wallet.viewOnSolscan')}
       >
-        Token {shortAddress(p.mint)}
+        {t('wallet.tokenShort', { address: shortAddress(p.mint) })}
       </a>
       {badge}
     </span>
@@ -66,11 +69,13 @@ function PositionName({ p, riskAlert }) {
 }
 
 export default function Wallet() {
+  const { t, i18n } = useTranslation();
   const { address } = useWallet();
   const [showAll, setShowAll] = useState(false);
   const { data, error, loading, reload } = useAsync(address ? (signal) => getPortfolio(address, { signal }) : null, [address]);
   // Busca os riscos em paralelo, só pra sinalizar na tabela; falha aqui não deve quebrar a página da carteira.
-  const { data: riskData } = useAsync(address ? (signal) => getWalletRisks(address, { signal }) : null, [address]);
+  // Os rótulos de risco vêm prontos do backend no idioma atual: recarrega ao trocar o idioma.
+  const { data: riskData } = useAsync(address ? (signal) => getWalletRisks(address, { signal }) : null, [address, i18n.language]);
   const assetRiskMap = useMemo(() => buildAssetRiskMap(riskData?.alerts), [riskData]);
 
   const positions = data?.positions ?? [];
@@ -79,15 +84,14 @@ export default function Wallet() {
   return (
     <section className="mx-auto max-w-6xl">
       <PageHeader
-        module="Módulo 02"
-        title="Carteira"
-        description="Quanto vale uma carteira Solana, como o dinheiro está distribuído e quanto depende de um só ativo. Preços da CoinGecko."
+        title={t('wallet.title')}
+        description={t('wallet.description')}
         actions={address && <RefreshButton onClick={reload} loading={loading} />}
       />
       <AddressBar />
 
-      {!address && <Notice tone="info">Informe um endereço público ou conecte a Phantom para ver o portfólio.</Notice>}
-      {address && loading && !data && <Loading label="Lendo a carteira na Solana e consultando preços…" />}
+      {!address && <Notice tone="info">{t('wallet.noAddress')}</Notice>}
+      {address && loading && !data && <Loading label={t('wallet.loadingLabel')} />}
       {error && <ErrorBox error={error} onRetry={reload} />}
 
       {data && (
@@ -96,30 +100,30 @@ export default function Wallet() {
             <div className="flex flex-wrap items-end justify-between gap-6">
               <div className="min-w-0">
                 <p className="flex flex-wrap items-center gap-2 text-sm text-muted">
-                  Carteira <span className="font-mono text-fg">{shortAddress(data.address)}</span>
-                  <CopyButton text={data.address} label="Copiar endereço" />
+                  {t('wallet.walletLabel')} <span className="font-mono text-fg">{shortAddress(data.address)}</span>
+                  <CopyButton text={data.address} label={t('wallet.copyAddress')} />
                 </p>
                 <p className="font-display mt-3 text-4xl font-semibold leading-none md:text-6xl">{formatUsd(data.totals.valueUsd)}</p>
                 <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
                   <Change value={data.totals.change24hPct} />
-                  <span className="text-muted">em 24h (estimativa), só ativos com preço. Atualizado às {formatTime(data.fetchedAt)}.</span>
+                  <span className="text-muted">{t('wallet.changeNote', { time: formatTime(data.fetchedAt) })}</span>
                 </p>
               </div>
               <dl className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-3 sm:gap-6 md:gap-10">
                 <div>
-                  <dt className="text-muted">Ativos com preço</dt>
+                  <dt className="text-muted">{t('wallet.statPricedAssets')}</dt>
                   <dd className="font-display mt-1 text-2xl font-semibold">{data.totals.pricedAssets}</dd>
-                  <dd className="text-xs text-muted">de {data.totals.tokensInWallet} tokens</dd>
+                  <dd className="text-xs text-muted">{t('wallet.statOfTokens', { count: data.totals.tokensInWallet })}</dd>
                 </div>
                 <div>
-                  <dt className="text-muted">Maior posição</dt>
+                  <dt className="text-muted">{t('wallet.statTopPosition')}</dt>
                   <dd className="font-display mt-1 text-2xl font-semibold">{data.concentration ? formatPct(data.concentration.top1Pct, 1) : '—'}</dd>
-                  <dd className="text-xs text-muted">do valor total</dd>
+                  <dd className="text-xs text-muted">{t('wallet.statOfTotalValue')}</dd>
                 </div>
                 <div>
-                  <dt className="text-muted">Concentração (HHI)</dt>
+                  <dt className="text-muted">{t('wallet.statConcentration')}</dt>
                   <dd className="font-display mt-1 text-2xl font-semibold">{data.concentration ? data.concentration.hhi.toLocaleString('pt-BR') : '—'}</dd>
-                  <dd className="text-xs text-muted">0 a 10.000</dd>
+                  <dd className="text-xs text-muted">{t('wallet.statConcentrationRange')}</dd>
                 </div>
               </dl>
             </div>
@@ -133,33 +137,33 @@ export default function Wallet() {
 
           {positions.length > 0 && (
             <Card className="mt-6 p-6">
-              <h2 className="mb-5 text-xl font-semibold">Distribuição por ativo</h2>
-              <DonutChart slices={groupForChart(positions)} centerLabel="Valor total" centerValue={formatUsd(data.totals.valueUsd)} />
+              <h2 className="mb-5 text-xl font-semibold">{t('wallet.distributionTitle')}</h2>
+              <DonutChart slices={groupForChart(positions, t)} centerLabel={t('wallet.totalValue')} centerValue={formatUsd(data.totals.valueUsd)} />
             </Card>
           )}
 
           {positions.length === 0 ? (
             <div className="mt-6">
-              <Notice tone="info">Esta carteira não tem ativos com preço na CoinGecko (ou está vazia).</Notice>
+              <Notice tone="info">{t('wallet.emptyWallet')}</Notice>
             </div>
           ) : (
             <div className="mt-10">
-              <h2 className="mb-2 text-xl font-semibold">Posições</h2>
+              <h2 className="mb-2 text-xl font-semibold">{t('wallet.positionsTitle')}</h2>
               {assetRiskMap.size > 0 && (
                 <p className="mb-3 text-sm text-muted">
-                  Ativos com um selo de risco têm pelo menos um alerta ativo — <Link to="/risk" className="text-brand hover:underline">veja os detalhes</Link>.
+                  {t('wallet.riskHint')} <Link to="/risk" className="text-brand hover:underline">{t('wallet.seeDetails')}</Link>.
                 </p>
               )}
               <div className="-mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
                 <table className="w-full min-w-[700px] text-[0.95rem]">
                   <thead>
                     <tr className="border-b border-line text-left text-sm text-muted">
-                      <th className="py-3 pr-4 font-normal">Ativo</th>
-                      <th className="py-3 pl-4 text-right font-normal">Quantidade</th>
-                      <th className="py-3 pl-4 text-right font-normal">Preço</th>
-                      <th className="py-3 pl-4 text-right font-normal">24h</th>
-                      <th className="py-3 pl-4 text-right font-normal">Valor</th>
-                      <th className="w-52 py-3 pl-6 font-normal">Peso na carteira</th>
+                      <th className="py-3 pr-4 font-normal">{t('wallet.colAsset')}</th>
+                      <th className="py-3 pl-4 text-right font-normal">{t('wallet.colAmount')}</th>
+                      <th className="py-3 pl-4 text-right font-normal">{t('wallet.colPrice')}</th>
+                      <th className="py-3 pl-4 text-right font-normal">{t('wallet.col24h')}</th>
+                      <th className="py-3 pl-4 text-right font-normal">{t('wallet.colValue')}</th>
+                      <th className="w-52 py-3 pl-6 font-normal">{t('wallet.colWeight')}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -188,19 +192,19 @@ export default function Wallet() {
                   onClick={() => setShowAll((v) => !v)}
                   className="mt-3 text-sm font-medium text-brand hover:underline"
                 >
-                  {showAll ? 'Mostrar menos' : `Mostrar todas as ${positions.length} posições`}
+                  {showAll ? t('wallet.showLess') : t('wallet.showAll', { count: positions.length })}
                 </button>
               )}
             </div>
           )}
 
           <p className="mt-4 text-xs text-muted">
-            {data.totals.tokensWithoutPrice > 0 && `${data.totals.tokensWithoutPrice} token(s) sem preço na CoinGecko ficaram fora do valor total. `}
-            {data.totals.nftLikeIgnored > 0 && `${data.totals.nftLikeIgnored} item(ns) tipo NFT ignorado(s). `}
-            SOL e wSOL aparecem separados aqui; na análise de riscos são somados.
+            {data.totals.tokensWithoutPrice > 0 && t('wallet.withoutPriceNote', { count: data.totals.tokensWithoutPrice }) + ' '}
+            {data.totals.nftLikeIgnored > 0 && t('wallet.nftIgnoredNote', { count: data.totals.nftLikeIgnored }) + ' '}
+            {t('wallet.solWsolNote')}
           </p>
           <div className="mt-4">
-            <Link to="/risk" className="text-sm font-medium text-brand hover:underline">Ver os riscos desta carteira</Link>
+            <Link to="/risk" className="text-sm font-medium text-brand hover:underline">{t('wallet.seeWalletRisks')}</Link>
           </div>
 
           {positions.length > 0 && <SimulatorCard address={data.address} positions={positions} />}

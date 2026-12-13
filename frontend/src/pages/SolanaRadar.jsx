@@ -1,57 +1,52 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ExternalLink, ScanSearch } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { useAsync } from '../hooks/useAsync.js';
 import { getSolanaRadar } from '../services/api.js';
 import { PageHeader, Card, Loading, ErrorBox, Notice, Change } from '../components/ui.jsx';
 import { formatCompactUsd, formatPct, formatTime } from '../utils/format.js';
 
-const KIND_TABS = [
-  { kind: 'trending', label: 'Em alta' },
-  { kind: 'new', label: 'Novas' },
-];
-const DURATIONS = [
-  { value: '5m', label: '5 min' },
-  { value: '1h', label: '1 hora' },
-  { value: '6h', label: '6 horas' },
-  { value: '24h', label: '24 horas' },
-];
+const KIND_TABS = ['trending', 'new'];
+const DURATIONS = ['5m', '1h', '6h', '24h'];
 
 function LiquidityTag({ level }) {
+  const { t } = useTranslation();
   if (!level) return null;
   const cls = level === 'high' ? 'bg-down/15 text-down' : 'bg-warn/15 text-warn';
-  const label = level === 'high' ? 'Liquidez muito baixa' : 'Liquidez baixa';
+  const label = level === 'high' ? t('radar.liquidityVeryLow') : t('radar.liquidityLow');
   return <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${cls}`}>{label}</span>;
 }
 
 function PoolCard({ pool }) {
-  const t = pool.baseToken;
+  const { t } = useTranslation();
+  const tok = pool.baseToken;
   return (
     <Card className="p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
-          {t?.imageUrl && <img src={t.imageUrl} alt="" className="h-9 w-9 flex-none rounded-full border border-line" />}
+          {tok?.imageUrl && <img src={tok.imageUrl} alt="" className="h-9 w-9 flex-none rounded-full border border-line" />}
           <div className="min-w-0">
             <p className="truncate font-semibold">
-              {t?.symbol ?? 'Token'} <span className="font-normal text-muted">/ {pool.quoteToken?.symbol ?? '?'}</span>
+              {tok?.symbol ?? t('tokenXray.genericToken')} <span className="font-normal text-muted">/ {pool.quoteToken?.symbol ?? '?'}</span>
             </p>
-            <p className="text-xs text-muted">{pool.dexName ?? 'DEX desconhecida'}</p>
+            <p className="text-xs text-muted">{pool.dexName ?? t('radar.unknownDex')}</p>
           </div>
         </div>
         <LiquidityTag level={pool.liquidityLevel} />
       </div>
 
       <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-2 text-sm md:grid-cols-4">
-        <div><dt className="text-xs text-muted">Preço</dt><dd className="mt-0.5 font-semibold">US$ {pool.priceUsd ?? '—'}</dd></div>
-        <div><dt className="text-xs text-muted">Variação 24h</dt><dd className="mt-0.5"><Change value={pool.priceChange24hPct} /></dd></div>
-        <div><dt className="text-xs text-muted">Liquidez</dt><dd className="mt-0.5 font-semibold">{formatCompactUsd(pool.liquidityUsd)}</dd></div>
-        <div><dt className="text-xs text-muted">Volume 24h</dt><dd className="mt-0.5 font-semibold">{formatCompactUsd(pool.volume24hUsd)}</dd></div>
+        <div><dt className="text-xs text-muted">{t('tokenXray.price')}</dt><dd className="mt-0.5 font-semibold">US$ {pool.priceUsd ?? '—'}</dd></div>
+        <div><dt className="text-xs text-muted">{t('radar.change24h')}</dt><dd className="mt-0.5"><Change value={pool.priceChange24hPct} /></dd></div>
+        <div><dt className="text-xs text-muted">{t('tokenXray.liquidity')}</dt><dd className="mt-0.5 font-semibold">{formatCompactUsd(pool.liquidityUsd)}</dd></div>
+        <div><dt className="text-xs text-muted">{t('tokenXray.volume24h')}</dt><dd className="mt-0.5 font-semibold">{formatCompactUsd(pool.volume24hUsd)}</dd></div>
       </dl>
 
       <div className="mt-4 flex flex-wrap items-center gap-4 border-t border-line pt-3 text-sm">
-        {t?.mint && (
-          <Link to={`/token?mint=${t.mint}`} className="inline-flex items-center gap-1 font-medium text-brand hover:underline">
-            <ScanSearch size={14} /> Analisar no Raio-X
+        {tok?.mint && (
+          <Link to={`/token?mint=${tok.mint}`} className="inline-flex items-center gap-1 font-medium text-brand hover:underline">
+            <ScanSearch size={14} /> {t('radar.analyzeInXray')}
           </Link>
         )}
         {pool.poolUrl && (
@@ -65,6 +60,7 @@ function PoolCard({ pool }) {
 }
 
 export default function SolanaRadar() {
+  const { t } = useTranslation();
   const [kind, setKind] = useState('trending');
   const [duration, setDuration] = useState('24h');
   const { data, error, loading, reload } = useAsync((signal) => getSolanaRadar({ kind, duration }, { signal }), [kind, duration]);
@@ -72,20 +68,19 @@ export default function SolanaRadar() {
   return (
     <section className="mx-auto max-w-4xl">
       <PageHeader
-        module="Módulo 07"
-        title="Radar Solana"
-        description="Pools de liquidez em alta ou recém-criadas na Solana, direto do GeckoTerminal/CoinGecko — um ponto de partida pra descobrir o que está sendo negociado agora, antes de abrir o Raio-X num token específico."
+        title={t('radar.title')}
+        description={t('radar.description')}
       />
 
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div className="flex gap-1 rounded-lg border border-line p-1">
-          {KIND_TABS.map((t) => (
+          {KIND_TABS.map((k) => (
             <button
-              key={t.kind}
-              onClick={() => setKind(t.kind)}
-              className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${kind === t.kind ? 'bg-brand-fill text-brand-ink' : 'text-muted hover:text-fg'}`}
+              key={k}
+              onClick={() => setKind(k)}
+              className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${kind === k ? 'bg-brand-fill text-brand-ink' : 'text-muted hover:text-fg'}`}
             >
-              {t.label}
+              {t(`radar.kind.${k}`)}
             </button>
           ))}
         </div>
@@ -94,28 +89,26 @@ export default function SolanaRadar() {
             value={duration}
             onChange={(e) => setDuration(e.target.value)}
             className="rounded-lg border border-line bg-bg px-3 py-1.5 text-sm outline-none focus:border-brand"
-            aria-label="Janela de tempo do ranking"
+            aria-label={t('radar.durationAria')}
           >
-            {DURATIONS.map((d) => <option key={d.value} value={d.value}>{d.label}</option>)}
+            {DURATIONS.map((d) => <option key={d} value={d}>{t(`radar.duration.${d}`)}</option>)}
           </select>
         )}
       </div>
 
-      {loading && !data && <Loading label="Consultando pools na Solana…" />}
+      {loading && !data && <Loading label={t('radar.loadingLabel')} />}
       {error && <ErrorBox error={error} onRetry={reload} />}
 
       {data && (
         <>
           {kind === 'new' && (
-            <Notice tone="info">
-              Pools criadas nas últimas ~48h tendem a ter pouquíssima liquidez e poucos (ou nenhum) holders — isso é esperado, não é necessariamente um problema, mas peça redobrada atenção antes de negociar.
-            </Notice>
+            <Notice tone="info">{t('radar.newPoolsNotice')}</Notice>
           )}
           <div className="mt-4 space-y-4">
-            {data.pools.length === 0 && <Notice tone="info">Nenhuma pool encontrada agora.</Notice>}
+            {data.pools.length === 0 && <Notice tone="info">{t('radar.noPools')}</Notice>}
             {data.pools.map((p) => <PoolCard key={p.poolAddress} pool={p} />)}
           </div>
-          <p className="mt-4 text-xs text-muted">Atualizado às {formatTime(data.fetchedAt)}. {data.disclaimer}</p>
+          <p className="mt-4 text-xs text-muted">{t('radar.updatedAt', { time: formatTime(data.fetchedAt) })} {data.disclaimer}</p>
         </>
       )}
     </section>

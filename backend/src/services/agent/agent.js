@@ -33,7 +33,11 @@ export function parseAgentRequest(body) {
       return { role: h.role === 'assistant' ? 'model' : 'user', text: h.text.trim().slice(0, L.maxHistoryItemChars) };
     });
   }
-  return { message, address, history };
+
+  // Idioma em que a IA deve responder (controlado pelo seletor de idioma do frontend, não pelo texto da pergunta).
+  const language = body.language === 'en' ? 'en' : 'pt';
+
+  return { message, address, history, language };
 }
 
 function serializeResult(result) {
@@ -46,9 +50,9 @@ function serializeResult(result) {
 
 // Laço do agente: o modelo pede ferramentas, o backend as executa e devolve os resultados,
 // até o modelo responder em texto. Independente de provedor: usa provider.runTurn().
-export async function runAgent({ message, address = null, history = [] }, { provider, tools, limits = AGENT_LIMITS, now = Date.now } = {}) {
+export async function runAgent({ message, address = null, history = [], language = 'pt' }, { provider, tools, limits = AGENT_LIMITS, now = Date.now } = {}) {
   const declarations = listToolDeclarations(tools);
-  const system = buildSystemPrompt({ address });
+  const system = buildSystemPrompt({ address, language });
   const messages = [...history, { role: 'user', text: message }];
   const toolsUsed = [];
   const usage = { inputTokens: 0, outputTokens: 0, totalTokens: 0 };

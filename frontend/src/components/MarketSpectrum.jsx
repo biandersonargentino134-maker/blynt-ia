@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { useAsync } from '../hooks/useAsync.js';
 import { getPrices } from '../services/api.js';
 import { formatPct } from '../utils/format.js';
@@ -28,6 +29,7 @@ function weightFor(asset) {
 }
 
 export default function MarketSpectrum() {
+  const { t } = useTranslation();
   const { data, error, loading, reload } = useAsync((signal) => getPrices(null, { signal }), []);
 
   useEffect(() => {
@@ -46,12 +48,12 @@ export default function MarketSpectrum() {
         <Link
           to="/"
           className="flex shrink-0 flex-col justify-center py-2 pr-1 text-xs leading-tight text-muted transition-colors hover:text-fg"
-          title="Ver o mercado completo"
+          title={t('marketSpectrum.viewFull')}
         >
-          <span className="font-display text-sm font-semibold text-fg">Mercado</span>
-          <span>variação 24h</span>
+          <span className="font-display text-sm font-semibold text-fg">{t('nav.market.label')}</span>
+          <span>{t('marketSpectrum.change24h')}</span>
         </Link>
-        <ul className="flex min-w-0 flex-1 gap-1 overflow-x-auto py-2.5" aria-label="Variação de 24h dos principais ativos">
+        <ul className="flex min-w-0 flex-1 gap-1 overflow-x-auto py-2.5" aria-label={t('marketSpectrum.listAria')}>
           {loading && assets.length === 0 &&
             Array.from({ length: 8 }, (_, i) => (
               <li key={i} className="h-14 min-w-24 flex-1 animate-pulse rounded-lg bg-surface-2" />
@@ -64,7 +66,11 @@ export default function MarketSpectrum() {
                 key={a.id}
                 className="flex h-14 min-w-24 flex-col justify-center rounded-lg px-3 transition-[transform,background-color,color] duration-300 ease-out hover:z-10 hover:scale-[1.05] hover:shadow-[0_6px_18px_-8px_rgba(0,0,0,0.5)]"
                 style={{ flexGrow: weightFor(a) / total, flexBasis: 0, ...styleFor(a.change24hPct) }}
-                aria-label={`${a.name}: ${a.change24hPct === null ? 'sem dado' : formatPct(a.change24hPct, 2, { sign: true })} em 24h`}
+                aria-label={
+                  a.change24hPct === null
+                    ? t('marketSpectrum.pillAriaNoData', { name: a.name })
+                    : t('marketSpectrum.pillAria', { name: a.name, value: formatPct(a.change24hPct, 2, { sign: true }) })
+                }
               >
                 <span className="text-[11px] font-semibold uppercase leading-none tracking-wide opacity-80">{a.symbol}</span>
                 <span className="font-display mt-1 whitespace-nowrap text-lg font-semibold leading-none">

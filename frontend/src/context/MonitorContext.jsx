@@ -6,6 +6,10 @@ import {
   loadSettings, saveSettings, loadHistory, saveHistory, loadSnapshots, saveSnapshots, MAX_HISTORY,
 } from '../utils/monitorStorage.js';
 import { shortAddress } from '../utils/format.js';
+// Contexto roda fora do ciclo de render (callbacks assíncronos, intervalos), então usa a instância
+// i18next diretamente em vez do hook useTranslation, como em hooks/usePhantom.js e utils/chat.js.
+import i18n from '../i18n/index.js';
+import { translateApiError } from '../utils/errors.js';
 
 const MonitorContext = createContext(null);
 const newId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -17,7 +21,7 @@ function notify(events) {
   const first = relevant[0];
   const extra = relevant.length > 1 ? ` (+${relevant.length - 1})` : '';
   try {
-    new Notification(`Blynt IA: ${relevant.length} alerta(s) novo(s)`, { body: `${first.title}: ${first.description}${extra}` });
+    new Notification(i18n.t('monitor.notificationTitle', { count: relevant.length }), { body: `${first.title}: ${first.description}${extra}` });
   } catch {
     // notificações indisponíveis neste contexto
   }
@@ -55,16 +59,16 @@ export function MonitorProvider({ children }) {
 
     const { settings: st, address: addr } = cfg.current;
     const sources = [];
-    if (st.market) sources.push({ key: 'market', source: 'market', label: 'Mercado', fetch: () => getMarketRisks(null) });
+    if (st.market) sources.push({ key: 'market', source: 'market', label: i18n.t('nav.market.label'), fetch: () => getMarketRisks(null) });
     if (st.wallet && addr) {
-      sources.push({ key: `wallet:${addr}`, source: 'wallet', label: `Carteira ${shortAddress(addr)}`, fetch: () => getWalletRisks(addr) });
+      sources.push({ key: `wallet:${addr}`, source: 'wallet', label: `${i18n.t('alerts.myWallet')} ${shortAddress(addr)}`, fetch: () => getWalletRisks(addr) });
     }
 
     const errors = [];
     const newEntries = [];
     const nextSnaps = { ...snapRef.current };
 
-    if (sources.length === 0) errors.push('Selecione ao menos uma fonte (Mercado ou Carteira com endereço informado).');
+    if (sources.length === 0) errors.push(i18n.t('monitor.selectSource'));
 
     for (const src of sources) {
       try {
@@ -77,8 +81,8 @@ export function MonitorProvider({ children }) {
           const active = data.alerts.filter((a) => rank(a.severity) >= rank(st.minSeverity)).length;
           newEntries.push({
             id: newId(), at, type: 'BASELINE', source: src.source, sourceLabel: src.label, alertId: null, severity: 'info',
-            title: 'Monitoramento iniciado',
-            description: `${active} alerta(s) ativo(s) no nível escolhido; mudanças a partir de agora serão registradas.`,
+            title: i18n.t('monitor.started'),
+            description: i18n.t('monitor.baselineDescription', { count: active }),
           });
         } else {
           const { events, snapshot } = diffAlerts(prev, data.alerts, st.minSeverity);
@@ -87,7 +91,7 @@ export function MonitorProvider({ children }) {
         }
       } catch (err) {
         // Falha de rede/API: mantém o snapshot anterior (não marca nada como resolvido).
-        errors.push(`${src.label}: ${err.message}`);
+        errors.push(`${src.label}: ${translateApiError(i18n.t, err)}`);
       }
     }
 

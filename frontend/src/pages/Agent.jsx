@@ -1,20 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowUp, Trash2, Wrench, AlertTriangle } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { PageHeader, BUTTON_SECONDARY } from '../components/ui.jsx';
 import { useWallet } from '../context/WalletContext.jsx';
 import { askAgent } from '../services/api.js';
-import { buildHistory, describeAgentError, TOOL_LABELS, MAX_MESSAGE_CHARS, MAX_STORED_MESSAGES } from '../utils/chat.js';
+import { buildHistory, describeAgentError, toolLabel, MAX_MESSAGE_CHARS, MAX_STORED_MESSAGES } from '../utils/chat.js';
 import { parseMarkdown } from '../utils/markdown.js';
 import { shortAddress } from '../utils/format.js';
 
 const STORAGE_KEY = 'blynt:agent-chat';
-const SUGGESTIONS = [
-  'Qual o preço do Bitcoin e do Solana agora?',
-  'Quais são os principais riscos do mercado hoje?',
-  'Explique os riscos da minha carteira.',
-  'Como está a concentração do meu portfólio?',
-];
+const SUGGESTION_KEYS = ['prices', 'marketRisks', 'walletRisks', 'concentration'];
 
 function loadChat() {
   try {
@@ -55,14 +51,15 @@ function Markdown({ text }) {
 }
 
 function ToolChips({ tools }) {
+  const { t } = useTranslation();
   if (!tools?.length) return null;
   return (
     <div className="mt-4 flex flex-wrap items-center gap-2 text-xs text-muted">
       <Wrench size={12} aria-hidden="true" />
-      <span>Dados consultados:</span>
-      {tools.map((t, i) => (
-        <span key={i} className={`rounded-full px-2.5 py-0.5 font-medium ${t.ok ? 'bg-brand/15 text-brand' : 'bg-down/15 text-down'}`}>
-          {TOOL_LABELS[t.name] ?? t.name}{t.ok ? '' : ' (falhou)'}
+      <span>{t('agent.dataQueried')}</span>
+      {tools.map((tl, i) => (
+        <span key={i} className={`rounded-full px-2.5 py-0.5 font-medium ${tl.ok ? 'bg-brand/15 text-brand' : 'bg-down/15 text-down'}`}>
+          {toolLabel(tl.name)}{tl.ok ? '' : ` (${t('agent.failed')})`}
         </span>
       ))}
     </div>
@@ -115,6 +112,7 @@ function Bubble({ message }) {
 }
 
 function Thinking() {
+  const { t } = useTranslation();
   return (
     <div className="flex gap-3" role="status" aria-live="polite">
       <AgentMark className="mt-1 animate-pulse" />
@@ -122,13 +120,14 @@ function Thinking() {
         <span className="mr-2 inline-flex gap-1 align-middle">
           {[0, 150, 300].map((d) => <span key={d} className="h-1.5 w-1.5 animate-bounce rounded-full bg-brand-fill" style={{ animationDelay: `${d}ms` }} />)}
         </span>
-        Consultando os dados. Pode levar alguns segundos.
+        {t('agent.queryingData')}
       </div>
     </div>
   );
 }
 
 export default function Agent() {
+  const { t } = useTranslation();
   const { address } = useWallet();
   const [messages, setMessages] = useState(loadChat);
   const [input, setInput] = useState('');
@@ -179,12 +178,11 @@ export default function Agent() {
   return (
     <section className="mx-auto flex max-w-3xl flex-col">
       <PageHeader
-        module="Módulo 04"
-        title="Agente"
-        description="Pergunte sobre o mercado, sua carteira Solana ou os riscos dela. O agente busca os dados reais antes de responder e não dá recomendação de compra ou venda."
+        title={t('agent.title')}
+        description={t('agent.description')}
         actions={messages.length > 0 && (
           <button onClick={clear} className={`${BUTTON_SECONDARY} flex items-center gap-1.5 hover:border-down hover:text-down`}>
-            <Trash2 size={14} aria-hidden="true" /> Limpar conversa
+            <Trash2 size={14} aria-hidden="true" /> {t('agent.clearConversation')}
           </button>
         )}
       />
@@ -193,18 +191,21 @@ export default function Agent() {
         {messages.length === 0 && !sending && (
           <div className="py-6">
             <AgentMark className="h-10 w-10 rounded-xl" />
-            <h2 className="mt-4 text-2xl font-semibold">O que você quer saber?</h2>
-            <p className="mt-1 text-sm text-muted">Escolha uma pergunta pra começar ou escreva a sua.</p>
+            <h2 className="mt-4 text-2xl font-semibold">{t('agent.whatDoYouWantToKnow')}</h2>
+            <p className="mt-1 text-sm text-muted">{t('agent.pickQuestionHint')}</p>
             <div className="mt-5 grid gap-2 sm:grid-cols-2">
-              {SUGGESTIONS.map((q) => (
-                <button
-                  key={q}
-                  onClick={() => send(q)}
-                  className="rounded-xl border border-line bg-surface px-4 py-3 text-left text-sm transition-all duration-200 ease-out hover:-translate-y-0.5 hover:border-brand hover:shadow-[0_0_18px_-8px_var(--color-brand)] active:translate-y-0 active:scale-[0.98]"
-                >
-                  {q}
-                </button>
-              ))}
+              {SUGGESTION_KEYS.map((key) => {
+                const q = t(`agent.suggestions.${key}`);
+                return (
+                  <button
+                    key={key}
+                    onClick={() => send(q)}
+                    className="rounded-xl border border-line bg-surface px-4 py-3 text-left text-sm transition-all duration-200 ease-out hover:-translate-y-0.5 hover:border-brand hover:shadow-[0_0_18px_-8px_var(--color-brand)] active:translate-y-0 active:scale-[0.98]"
+                  >
+                    {q}
+                  </button>
+                );
+              })}
             </div>
           </div>
         )}
@@ -232,8 +233,8 @@ export default function Agent() {
             onChange={(e) => setInput(e.target.value.slice(0, MAX_MESSAGE_CHARS))}
             onKeyDown={onKeyDown}
             rows={2}
-            placeholder="Pergunte sobre preços, riscos ou sua carteira"
-            aria-label="Pergunta para o agente"
+            placeholder={t('agent.inputPlaceholder')}
+            aria-label={t('agent.inputAria')}
             style={{ outline: 'none' }}
             className="block w-full resize-none bg-transparent px-2 py-2 text-[0.95rem] placeholder:text-muted"
           />
@@ -241,11 +242,11 @@ export default function Agent() {
             {address ? (
               <label className="flex min-w-0 cursor-pointer items-center gap-2 text-xs text-muted">
                 <input type="checkbox" checked={useWalletCtx} onChange={(e) => setUseWalletCtx(e.target.checked)} className="accent-brand" />
-                <span className="truncate">Usar minha carteira <span className="font-mono text-fg">{shortAddress(address)}</span></span>
+                <span className="truncate">{t('agent.useMyWallet')} <span className="font-mono text-fg">{shortAddress(address)}</span></span>
               </label>
             ) : (
               <span className="text-xs text-muted">
-                Pra perguntar da sua carteira, informe o endereço em <Link to="/wallet" className="text-brand hover:underline">Carteira</Link>.
+                {t('agent.walletHintPrefix')} <Link to="/wallet" className="text-brand hover:underline">{t('nav.wallet.label')}</Link>.
               </span>
             )}
             <div className="flex shrink-0 items-center gap-3">
@@ -254,16 +255,14 @@ export default function Agent() {
                 type="submit"
                 disabled={sending || !input.trim()}
                 className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-fill text-brand-ink transition-all duration-200 ease-out hover:brightness-110 hover:shadow-[0_0_16px_-4px_var(--color-brand)] active:scale-90 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:shadow-none"
-                aria-label="Enviar pergunta"
+                aria-label={t('agent.sendAria')}
               >
                 <ArrowUp size={18} aria-hidden="true" />
               </button>
             </div>
           </div>
         </div>
-        <p className="mt-2 text-xs text-muted">
-          Enter envia, Shift+Enter quebra a linha. Só o endereço público da carteira é enviado. As respostas são geradas por IA a partir de dados da CoinGecko e da Solana, podem conter erros e não são recomendação financeira.
-        </p>
+        <p className="mt-2 text-xs text-muted">{t('agent.formHint')}</p>
       </form>
     </section>
   );

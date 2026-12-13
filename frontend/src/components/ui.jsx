@@ -1,5 +1,7 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { formatPct } from '../utils/format.js';
+import { translateApiError } from '../utils/errors.js';
 
 export function Card({ children, className = '' }) {
   return <div className={`rounded-2xl border border-line bg-surface ${className}`}>{children}</div>;
@@ -30,23 +32,25 @@ export function Stat({ label, value, hint, tone }) {
   );
 }
 
-export function Loading({ label = 'Carregando dados reais…' }) {
+export function Loading({ label }) {
+  const { t } = useTranslation();
   return (
     <div className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-6 text-sm text-muted" role="status">
       <span className="h-4 w-4 animate-spin rounded-full border-2 border-line border-t-brand" />
-      {label}
+      {label ?? t('common.loading')}
     </div>
   );
 }
 
 export function ErrorBox({ error, onRetry }) {
+  const { t } = useTranslation();
   return (
     <div className="rounded-2xl border border-down/40 bg-down/5 p-5" role="alert">
-      <p className="font-medium text-down">Não foi possível carregar os dados</p>
-      <p className="mt-1 text-sm text-muted">{error?.message ?? 'Erro desconhecido.'}</p>
+      <p className="font-medium text-down">{t('common.loadErrorTitle')}</p>
+      <p className="mt-1 text-sm text-muted">{error ? translateApiError(t, error) : t('errors.UNKNOWN')}</p>
       {onRetry && (
         <button onClick={onRetry} className={`${BUTTON_SECONDARY} mt-3`}>
-          Tentar novamente
+          {t('common.retry')}
         </button>
       )}
     </div>
@@ -60,13 +64,14 @@ export function Notice({ children, tone = 'warn' }) {
 
 // Variação: seta + valor absoluto, colorido. A seta garante leitura sem depender da cor.
 export function Change({ value, digits = 2 }) {
+  const { t } = useTranslation();
   if (value === null || value === undefined) return <span className="text-muted">—</span>;
   if (value === 0) return <span className="text-muted">{formatPct(0, digits)}</span>;
   const up = value > 0;
   return (
     <span className={`whitespace-nowrap ${up ? 'text-up' : 'text-down'}`}>
       <span aria-hidden="true" className="mr-1 text-[0.7em]">{up ? '▲' : '▼'}</span>
-      <span className="sr-only">{up ? 'alta de ' : 'queda de '}</span>
+      <span className="sr-only">{up ? t('common.upBy') : t('common.downBy')}</span>
       {formatPct(Math.abs(value), digits)}
     </span>
   );
@@ -83,14 +88,16 @@ export const BUTTON_PRIMARY =
   `${BUTTON_BASE} rounded-lg bg-brand-fill px-4 py-2 text-sm font-semibold text-brand-ink hover:-translate-y-0.5 hover:shadow-[0_0_22px_-4px_var(--color-brand)] hover:brightness-110 active:translate-y-0 active:scale-[0.98] active:shadow-none`;
 
 export function RefreshButton({ onClick, loading }) {
+  const { t } = useTranslation();
   return (
     <button onClick={onClick} disabled={loading} className={BUTTON_SECONDARY}>
-      {loading ? 'Atualizando…' : 'Atualizar'}
+      {loading ? t('common.refreshing') : t('common.refresh')}
     </button>
   );
 }
 
-export function CopyButton({ text, label = 'Copiar' }) {
+export function CopyButton({ text, label }) {
+  const { t } = useTranslation();
   const [done, setDone] = useState(false);
   async function copy() {
     try {
@@ -106,7 +113,7 @@ export function CopyButton({ text, label = 'Copiar' }) {
       onClick={copy}
       className="rounded-md border border-line px-2 py-0.5 text-xs text-muted transition-all duration-200 ease-out hover:border-brand hover:text-fg hover:shadow-[0_0_10px_-5px_var(--color-brand)] active:scale-95"
     >
-      {done ? 'Copiado' : label}
+      {done ? t('common.copied') : (label ?? t('common.copy'))}
     </button>
   );
 }
